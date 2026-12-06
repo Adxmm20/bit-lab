@@ -1,4 +1,5 @@
 import type { Circuit, CircuitNode, NodeId, Pin, Bit, Wire } from '../engine/types'
+import { inputPinsOf, outputPinsOf, pinKey } from '../engine/graph'
 
 export type BoardState = {
   circuit: Circuit
@@ -33,6 +34,43 @@ function pushHistory(circuit: Circuit, history: Circuit[]): Circuit[] {
 
 function snapNode(node: CircuitNode): CircuitNode {
   return { ...node, x: snapToGrid(node.x), y: snapToGrid(node.y) }
+}
+
+/**
+ * Check whether completing the current pending wire to `target` would violate
+ * wiring rules. Returns the reason string on failure, or null on success.
+ * The reducer uses this; the UI calls it to show a shake message without
+ * mutating state.
+ */
+export function wireError(state: BoardState, target: Pin): string | null {
+  const from = state.pendingWire
+  if (!from) return null
+
+  const nodes = new Map(state.circuit.nodes.map(n => [n.id, n]))
+  const sourceNode = nodes.get(from.node)
+  const targetNode = nodes.get(target.node)
+  if (!sourceNode) return 'Unknown source node.'
+  if (!targetNode) return 'Unknown target node.'
+
+  // Source must be an output pin
+  if (!outputPinsOf(sourceNode).some(p => p.pin === from.pin)) {
+    return 'Source is not an output pin.'
+  }
+
+  // Target must be an input pin
+  if (!inputPinsOf(targetNode).some(p => p.pin === target.pin)) {
+    return 'Target is an output pin; only input pins accept wires.'
+  }
+
+  // Single-driver: target input must not already have a wire
+  const targetKey = pinKey(target)
+  for (const wire of state.circuit.wires) {
+    if (pinKey(wire.to) === targetKey) {
+      return 'that input already has a wire'
+    }
+  }
+
+  return null
 }
 
 export function boardReducer(state: BoardState, action: BoardAction): BoardState {
@@ -83,6 +121,8 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
     case 'COMPLETE_WIRE': {
       const from = state.pendingWire
       if (!from) return state
+      const error = wireError(state, action.pin)
+      if (error) return state
       const wire: Wire = { from, to: action.pin }
       return {
         ...state,
