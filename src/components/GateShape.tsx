@@ -2,6 +2,7 @@ import type React from 'react'
 import type { CircuitNode, Bit, Pin } from '../engine/types'
 import { GATE_W, GATE_H_SINGLE, GATE_H_DOUBLE, NODE_W, NODE_H, PIN_REACH, pinPoint, inputHitBand } from '../game/board'
 import { gateInputCount } from '../engine/gates'
+import { gateDrawing } from '../game/gateShapes'
 
 export const PIN_R = 5
 export const TOUCH_R = 22
@@ -221,6 +222,8 @@ export function GateShape({
     return { pin: i, x: pt.x, y: pt.y }
   })
   const outputPt = pinPoint(node, 0, 'out')
+  const drawing = gateDrawing(node.gate, h)
+  const shapeAt = `translate(${node.x} ${node.y})`
 
   return (
     <g
@@ -241,18 +244,62 @@ export function GateShape({
       onPointerDown={onDragStart}
       onClick={() => (onBodyClick ? onBodyClick() : onSelect?.(node.id))}
     >
-      {/* Gate body: a white part with a soft shadow. */}
+      {/* The gate as its symbol: a D, a shield, a triangle, plus any bubble. */}
+      <g className="lab-part" aria-hidden="true">
+        {drawing.extra ? (
+          <path
+            d={drawing.extra}
+            transform={shapeAt}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            data-testid={`gate-extra-${node.id}`}
+          />
+        ) : null}
+        {drawing.leads ? (
+          <path
+            d={drawing.leads}
+            transform={shapeAt}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeLinecap="round"
+            data-testid={`gate-leads-${node.id}`}
+          />
+        ) : null}
+        <path
+          d={drawing.body}
+          transform={shapeAt}
+          fill="var(--lab-surface)"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
+          strokeLinejoin="round"
+          data-testid={`gate-shape-${node.id}`}
+          data-gate={node.gate}
+        />
+        {drawing.bubble ? (
+          <circle
+            cx={node.x + drawing.bubble.cx}
+            cy={node.y + drawing.bubble.cy}
+            r={drawing.bubble.r}
+            fill="var(--lab-surface)"
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            data-testid={`gate-bubble-${node.id}`}
+          />
+        ) : null}
+      </g>
+      {/*
+        The labelled body: invisible, but it is what the pointer drags, what
+        the keyboard focuses, and what every test reaches the gate through.
+      */}
       <rect
         x={node.x}
         y={node.y}
         width={GATE_W}
         height={h}
-        rx={8}
-        ry={8}
-        fill="var(--lab-surface)"
-        stroke={strokeColor}
-        strokeWidth={strokeWidth}
-        className="lab-part"
+        fill="transparent"
         role="button"
         tabIndex={0}
         aria-label={`gate ${node.gate}`}
@@ -265,20 +312,6 @@ export function GateShape({
           }
         }}
       />
-      {/* Label */}
-      <text
-        x={node.x + GATE_W / 2}
-        y={node.y + h / 2}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fill="var(--lab-ink)"
-        fontSize={14}
-        fontFamily="monospace"
-        fontWeight={700}
-        style={{ pointerEvents: 'none' }}
-      >
-        {node.gate}
-      </text>
 
       {/* Input pins */}
       {inputPins.map(p => {

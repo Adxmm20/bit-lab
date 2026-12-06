@@ -19,7 +19,7 @@ adder assembled from chips they designed themselves.
 - **Repo:** https://github.com/Adxmm20/bit-lab (public) — `Adxmm20`
 - **Origin:** BICS 1302 Introduction to Computer Organization, IIUM — group project (20%).
   The website is the artifact; a teammate writes the report and records the video.
-- **Status:** 9 levels + sandbox, 415 tests passing, tagged `v1.1`.
+- **Status:** 9 levels + sandbox, 433 tests passing, tagged `v1.1`.
 
 The rubric rewards **technical depth** and **creativity**, not screen count. That is why
 the finale is "build an adder from a part you made" rather than another gate tutorial.
@@ -50,7 +50,7 @@ Deployment is automatic on push to `main`. There is no Vercel CLI and none is ne
 src/
   engine/        pure simulation: gates, graph/validate, evaluate, truth tables, cone
   game/          pure game logic: board reducer, chips, scoring, progress, navigation,
-                 geometry, edgeScroll, intro camera, levels/
+                 geometry, edgeScroll, intro camera, gate symbols, levels/
   game/levels/   one file per level + index + type + sop (authoring helper)
   components/    Board, GateShape, ChipShape, Palette, Bin, SpecTable, SevenSegment, …
   screens/       TitleScreen, LevelMap, LevelScreen, Sandbox
@@ -172,6 +172,10 @@ weeks, printing a warning on every render. It reconciles by position. Key by rol
   `{ node, pin }`; wires always run **output pin → input pin**.
 - **Gate pin numbering:** gate input pins `0..n-1`, output pin `0`. NOT has 1 input, all
   others 2. Gates never have variable arity — composition is the lesson.
+- **Gates are drawn as ANSI symbols, not labelled boxes.** `game/gateShapes.ts` owns the
+  outlines; each must stay inside `GATE_W` × the gate height and reach the output pin at
+  `x + GATE_W`. The invisible rect is still the labelled control that dragging, keyboard
+  focus and the tests use — do not remove it when touching the symbol.
 - **Chip pin numbering is different and this is a known trap:** for a chip node the
   *external* pins are inputs `0..n-1` then outputs `n..n+m-1` (a full adder is in 0,1,2 /
   out 3,4). `chipPins()` returns *reference-circuit* coordinates instead. **Use
@@ -220,7 +224,7 @@ logic between bars. Do not "fix" this by enlarging par without enlarging the boa
 
 ## 9. Testing notes
 
-- 415 tests in 36 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
+- 433 tests in 38 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
   covered automatically.
 - Pure logic lives in `engine/` and `game/` **specifically so it can be tested**. Keep new
   logic there rather than inside components.
