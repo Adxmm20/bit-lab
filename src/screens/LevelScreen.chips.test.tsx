@@ -165,16 +165,17 @@ describe('LevelScreen with chips', () => {
     expect(screen.getAllByTestId('wire')).toHaveLength(1)
   })
 
-  it('shows a wrong count when a carry is missing', async () => {
+  it('stops counting cases when the carry output loses its wire', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l8} />)
 
     await buildFourBitAdder(user)
-    // Undo removes the last wire (Cout of the top chip). The 120 rows whose
-    // sum is 16 or more now read Cout = 0, so only 136 rows still pass.
+    // Undo removes the last wire (Cout of the top chip). Cout is now
+    // unresolved, so no row can be judged and the ticker drops to 0.
     await user.click(screen.getByRole('button', { name: /undo/i }))
 
-    expect(screen.getByText('136/256 cases')).toBeInTheDocument()
+    expect(screen.getByText('0/256 cases')).toBeInTheDocument()
+    expect(screen.queryAllByLabelText('pass')).toHaveLength(0)
     expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
   }, 20000)
 })

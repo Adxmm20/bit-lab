@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SpecTable } from './SpecTable'
 import { LevelScreen } from '../screens/LevelScreen'
@@ -16,8 +16,8 @@ const rows: SpecRow[] = [
 
 /**
  * The half adder's four cases with the sum bit wired and the carry unwired.
- * One sum bit is deliberately wrong so the Result column shows both a tick and
- * a cross while the carry column still reads X.
+ * One sum bit is deliberately wrong so the output column has both a real value
+ * and a mismatch while the carry still reads X.
  */
 const halfAdderRows: SpecRow[] = l6.spec.rows.map((row, i) => ({
   in: [...row.in],
@@ -26,10 +26,41 @@ const halfAdderRows: SpecRow[] = l6.spec.rows.map((row, i) => ({
   pass: i !== 1,
 }))
 
+/**
+ * Read the ticker and prove it counts exactly the Result ticks. This is the
+ * property the bug broke: a table of ticks must never sit under a lower count.
+ */
+function expectTickerMatchesResults() {
+  const ticker = screen.getByText(/^\d+\/\d+ cases$/)
+  const match = /^(\d+)\/(\d+) cases$/.exec(ticker.textContent ?? '')
+  if (!match) throw new Error(`unreadable ticker: ${ticker.textContent}`)
+
+  const passed = Number(match[1])
+  const total = Number(match[2])
+  const ticks = screen.queryAllByLabelText('pass').length
+  const crosses = screen.queryAllByLabelText('fail').length
+  const opens = screen.queryAllByLabelText('waiting for a wire').length
+
+  expect(ticks).toBe(passed)
+  expect(ticks + crosses + opens).toBe(total)
+  return { passed, total, ticks, crosses, opens }
+}
+
+async function wire(
+  user: ReturnType<typeof userEvent.setup>,
+  from: string,
+  to: string,
+) {
+  await user.click(screen.getByLabelText(from))
+  await user.click(screen.getByLabelText(to))
+}
+
 describe('SpecTable with live output resolution', () => {
-  it('shows X for an output that has no wire', () => {
+  it('shows X in the output column and in Result while the output has no wire', () => {
     render(<SpecTable rows={rows} outputs={['Y']} inputs={['A']} resolved={{ Y: false }} />)
-    expect(screen.getAllByText('X').length).toBe(rows.length)
+    expect(screen.getAllByLabelText('Y has no wire')).toHaveLength(rows.length)
+    expect(screen.getAllByLabelText('waiting for a wire')).toHaveLength(rows.length)
+    expect(screen.getAllByText('X')).toHaveLength(rows.length * 2)
   })
 
   it('shows ticks and crosses for a driven output', () => {
@@ -37,8 +68,8 @@ describe('SpecTable with live output resolution', () => {
     expect(screen.getByText('✓')).toBeInTheDocument()
   })
 
-  it('resolves one output column at a time', () => {
-    // Two outputs, only S driven: S shows values, C shows X.
+  it('keeps Result open until every output column is resolved', () => {
+    // Two outputs, only S driven: S shows values, C shows X, Result stays X.
     render(
       <SpecTable
         rows={halfAdderRows}
@@ -47,10 +78,11 @@ describe('SpecTable with live output resolution', () => {
         resolved={{ S: true, C: false }}
       />,
     )
-    expect(screen.getAllByText('X').length).toBe(halfAdderRows.length)
-    expect(
-      screen.getAllByText('✓').length + screen.getAllByText('✕').length,
-    ).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('C has no wire')).toHaveLength(halfAdderRows.length)
+    expect(screen.getAllByLabelText('waiting for a wire')).toHaveLength(halfAdderRows.length)
+    expect(screen.getAllByText('X')).toHaveLength(halfAdderRows.length * 2)
+    expect(screen.queryAllByLabelText('pass')).toHaveLength(0)
+    expect(screen.queryAllByLabelText('fail')).toHaveLength(0)
   })
 
   it('never shows X for a resolved output that is wrong', () => {
@@ -65,6 +97,72 @@ describe('SpecTable with live output resolution', () => {
     expect(screen.getByLabelText('fail')).toHaveTextContent('✕')
     expect(screen.getByText(/got 1, expected 0/)).toBeInTheDocument()
     expect(screen.queryByText('X')).not.toBeInTheDocument()
+  })
+})
+
+describe('Level 6: Result and ticker agree in every wiring state', () => {
+  it('nothing wired: every output and every Result is X, ticker 0/4', () => {
+    render(<LevelScreen level={l6} />)
+
+    const counts = expectTickerMatchesResults()
+    expect(counts).toEqual({ passed: 0, total: 4, ticks: 0, crosses: 0, opens: 4 })
+    // S, C and Result are X on all four rows.
+    expect(screen.getAllByText('X')).toHaveLength(l6.spec.rows.length * 3)
+  })
+
+  it('only S wired and correct: S shows values, C and every Result are X, ticker 0/4', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l6} />)
+
+    await user.click(screen.getByTestId('palette-XOR'))
+    await wire(user, 'output pin A', 'input pin G10')
+    await wire(user, 'output pin B', 'input pin G11')
+    await wire(user, 'output pin G1', 'input pin S')
+
+    const counts = expectTickerMatchesResults()
+    expect(counts).toEqual({ passed: 0, total: 4, ticks: 0, crosses: 0, opens: 4 })
+
+    const lastRow = screen.getByLabelText('unresolved: in 1 1')
+    expect(within(lastRow).getAllByText('X')).toHaveLength(2) // C and Result
+    // The wired S column carries a real bit, not X.
+    expect(within(lastRow).getByText('0')).toBeInTheDocument()
+  })
+
+  it('both wired and correct: all columns real, every Result is a tick, ticker 4/4', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l6} />)
+
+    await user.click(screen.getByTestId('palette-XOR'))
+    await user.click(screen.getByTestId('palette-AND'))
+    await wire(user, 'output pin A', 'input pin G10')
+    await wire(user, 'output pin B', 'input pin G11')
+    await wire(user, 'output pin A', 'input pin G20')
+    await wire(user, 'output pin B', 'input pin G21')
+    await wire(user, 'output pin G1', 'input pin S')
+    await wire(user, 'output pin G2', 'input pin C')
+
+    const counts = expectTickerMatchesResults()
+    expect(counts).toEqual({ passed: 4, total: 4, ticks: 4, crosses: 0, opens: 0 })
+    expect(screen.queryByText('X')).not.toBeInTheDocument()
+  })
+
+  it('both wired but C wrong: C shows its actual bit, Result fails that row, ticker 3/4', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l6} />)
+
+    await user.click(screen.getByTestId('palette-XOR'))
+    await wire(user, 'output pin A', 'input pin G10')
+    await wire(user, 'output pin B', 'input pin G11')
+    await wire(user, 'output pin G1', 'input pin S')
+    // C is driven, but by A instead of A AND B: row 1 0 is wrong.
+    await wire(user, 'output pin A', 'input pin C')
+
+    const counts = expectTickerMatchesResults()
+    expect(counts).toEqual({ passed: 3, total: 4, ticks: 3, crosses: 1, opens: 0 })
+
+    const badRow = screen.getByLabelText('fail: in 1 0, got 1 1, expected 1 0')
+    expect(within(badRow).getByLabelText('C is wrong')).toHaveTextContent('✕ 1')
+    expect(within(badRow).getByText(/C: got 1, expected 0/)).toBeInTheDocument()
   })
 })
 
@@ -94,8 +192,9 @@ describe('LevelScreen live table', () => {
     render(<LevelScreen level={l6} />)
 
     expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
-    // Both outputs are unwired, so every row shows X in both output columns.
-    expect(screen.getAllByText('X')).toHaveLength(l6.spec.rows.length * 2)
+    // Both output columns and Result are X on every row.
+    expect(screen.getAllByText('X')).toHaveLength(l6.spec.rows.length * 3)
+    expect(expectTickerMatchesResults().passed).toBe(0)
   })
 
   it('never solves a board whose rows all pass while an output has no wire', () => {
@@ -122,6 +221,7 @@ describe('LevelScreen live table', () => {
     render(<LevelScreen level={alwaysZero} />)
 
     expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
-    expect(screen.getAllByText('X')).toHaveLength(alwaysZero.spec.rows.length)
+    expect(screen.getAllByText('X')).toHaveLength(alwaysZero.spec.rows.length * 2)
+    expect(screen.getByText('0/2 cases')).toBeInTheDocument()
   })
 })

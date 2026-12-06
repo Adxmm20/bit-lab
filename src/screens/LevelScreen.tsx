@@ -457,7 +457,13 @@ export function LevelScreen({
     else setHighlight(null)
   }
 
-  const passed = result.rows.filter(row => row.pass).length
+  /*
+   * The ticker must count the same rows the table ticks. A row with any
+   * unwired output is `open`, not a pass, so until every output is driven the
+   * table has no ticks and the count stays at zero. Once the board is complete,
+   * `row.pass` is exactly the set of ✓ rows.
+   */
+  const passed = allDriven ? result.rows.filter(row => row.pass).length : 0
   const total = result.rows.length
   const next = nextLevel(level.id)
   const chipOptions: ChipOption[] = (level.chips ?? []).map(levelId => ({
