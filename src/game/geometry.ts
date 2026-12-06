@@ -1,6 +1,6 @@
 // Sanctioned DOM adapter for the game layer: this is the one place that maps
 // client pointer coordinates through an SVG's screen matrix.
-import type { Circuit, ChipMap, Pin } from '../engine/types'
+import type { Circuit, ChipMap, NodeId, Pin } from '../engine/types'
 import { inputPinsOf } from '../engine/graph'
 import { boxesClear, chipCountsOf, nodeBox, pinPoint, snapToGrid } from './board'
 
@@ -54,10 +54,12 @@ export type NearestPinOptions = {
   chips?: ChipMap
   /** Skip inputs that already have a driver, so the band only snaps where a wire may land. */
   excludeDriven?: boolean
+  /** Skip every input on this node: a part cannot wire to itself. */
+  excludeNode?: NodeId
 }
 
 function isPinOptions(value: ChipMap | NearestPinOptions): value is NearestPinOptions {
-  return 'excludeDriven' in value || 'chips' in value
+  return 'excludeDriven' in value || 'excludeNode' in value || 'chips' in value
 }
 
 /**
@@ -69,7 +71,8 @@ function isPinOptions(value: ChipMap | NearestPinOptions): value is NearestPinOp
  *
  * `excludeDriven` skips inputs that already carry a wire, which keeps the snap
  * band consistent with the grey connectable halos: the wire can only land where
- * the board says it can.
+ * the board says it can. `excludeNode` drops the whole part the wire started
+ * from, because no gate or chip can wire into itself.
  */
 export function nearestInputPin(
   circuit: Circuit,
@@ -87,6 +90,7 @@ export function nearestInputPin(
   let bestDistance = radius
 
   for (const node of circuit.nodes) {
+    if (opts.excludeNode !== undefined && node.id === opts.excludeNode) continue
     for (const pin of inputPinsOf(node, { chips })) {
       if (driven?.has(`${pin.node}:${pin.pin}`)) continue
       const at = pinPosition(node, pin.pin, 'in', chips)

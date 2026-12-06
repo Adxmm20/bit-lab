@@ -317,6 +317,16 @@ export function wireError(state: BoardState, target: Pin, chips?: ChipMap): stri
   if (!sourceNode) return 'Unknown source node.'
   if (!targetNode) return 'Unknown target node.'
 
+  /*
+   * A part's own output can never feed its own input. It would only ever make
+   * a one-part loop, so the board refuses it before the pins are even checked.
+   */
+  if (from.node === target.node) {
+    return targetNode.kind === 'chip'
+      ? 'a chip cannot wire to itself'
+      : 'a gate cannot wire to itself'
+  }
+
   // Source must be an output pin
   if (!outputPinsOf(sourceNode, opts).some(p => p.pin === from.pin)) {
     return 'Source is not an output pin.'

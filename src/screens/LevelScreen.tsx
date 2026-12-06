@@ -553,6 +553,7 @@ export function LevelScreen({
           minWidth={phone ? Math.max(640, level.board.w + 80) : undefined}
           binRef={binRef}
           onDragOverBin={setOverBin}
+          intro
         />
       </div>
 

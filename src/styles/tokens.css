@@ -288,6 +288,21 @@
   opacity: 0.35;
 }
 
+/*
+ * The opening camera's skip target. It covers the board for the length of the
+ * move (a tap anywhere ends it) and draws nothing: the bench stays the star.
+ */
+.lab-intro-skip {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lab-bin {
     transition: none;

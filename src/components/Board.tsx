@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
 import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError } from '../game/board'
@@ -18,6 +18,9 @@ import { SevenSegment, SEGMENT_IDS, SEVEN_SEGMENT_H, SEVEN_SEGMENT_W } from './S
 import type { SegmentValues } from './SevenSegment'
 import { WirePath } from './WirePath'
 import { useViewport } from '../hooks/useViewport'
+import { useBoardIntro } from '../hooks/useBoardIntro'
+import { focusBox } from '../game/intro'
+import type { Box, Area } from '../game/intro'
 
 const PADDING = 40
 
@@ -207,6 +210,8 @@ type BoardProps = {
   binRef?: React.RefObject<HTMLElement | null>
   /** Reports when a dragged part enters or leaves the bin, so the parent can highlight it. */
   onDragOverBin?: (over: boolean) => void
+  /** Open with the camera: whole bench lit, then the switches. Levels only. */
+  intro?: boolean
 }
 
 /** A chip's label is the level title it was built from, never its raw id. */
@@ -345,6 +350,25 @@ export function specNodes(level: Level): CircuitNode[] {
   ]
 }
 
+/** How far the opening camera closes on the switches, at most. */
+const INTRO_ZOOM = 2.6
+
+/**
+ * The bench rectangle the opening camera frames: the switch column, at the left
+ * of the board. It is the first thing a new player has to touch.
+ */
+function switchArea(inputs: ReturnType<typeof specIO>['inputs']): Area | null {
+  if (inputs.length === 0) return null
+  const bodyTops = inputs.map(i => i.y + NODE_H / 2 - Math.max(NODE_H, i.height) / 2)
+  const bodyBottoms = inputs.map(i => i.y + NODE_H / 2 + Math.max(NODE_H, i.height) / 2)
+  return {
+    left: PADDING,
+    top: Math.min(...bodyTops),
+    right: PADDING + NODE_W,
+    bottom: Math.max(...bodyBottoms),
+  }
+}
+
 /** A press that is still a click: origin, grab offset and whether it has moved. */
 type Drag = {
   id: string
@@ -373,8 +397,12 @@ export function Board({
   minWidth,
   binRef,
   onDragOverBin,
+  intro,
 }: BoardProps) {
-  const { inputs, outputs } = specIO(level)
+  const { inputs, outputs, inputArea } = useMemo(() => {
+    const io = specIO(level)
+    return { ...io, inputArea: switchArea(io.inputs) }
+  }, [level])
   const sx = -PADDING
   const sy = -PADDING
   const needsRightGutter = outputs.some(out => out.labelSide === 'right')
@@ -383,7 +411,48 @@ export function Board({
   const displaySlot = hasDisplay ? DISPLAY_GAP + SEVEN_SEGMENT_W + PADDING : 0
   const sw = level.board.w + 2 * PADDING + (needsRightGutter ? LABEL_GUTTER : 0) + displaySlot
   const sh = level.board.h + 2 * PADDING
-  const spotlightOn = highlight.size > 0
+
+  /*
+   * The opening camera's two frames. `full` is the resting viewBox; `focus` is
+   * the switch column, zoomed in as far as its own size allows.
+   */
+  const fullBox = useMemo<Box>(() => ({ x: sx, y: sy, w: sw, h: sh }), [sx, sy, sw, sh])
+  const focus = useMemo(
+    () => (inputArea ? focusBox(fullBox, inputArea, INTRO_ZOOM) : fullBox),
+    [fullBox, inputArea],
+  )
+
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  /* The board's own box: the ancestor walk for a scroll container starts here. */
+  const boardRef = useRef<HTMLDivElement | null>(null)
+  const restingWidth = minWidth === undefined ? undefined : minWidth + displaySlot
+  const introCamera = useBoardIntro({
+    enabled: intro === true,
+    full: fullBox,
+    focus,
+    svgRef,
+    boardRef,
+    restWidth: restingWidth,
+  })
+  const shrinkForIntro = introCamera.active && restingWidth !== undefined
+
+  /*
+   * What glows right now. The opening owns the spotlight while it plays: every
+   * part first, then just the switches. Otherwise the hint's own set applies.
+   */
+  const litIds = useMemo<Set<NodeId>>(() => {
+    if (introCamera.light === 'all') {
+      return new Set([
+        ...inputs.map(i => i.id),
+        ...outputs.map(o => o.id),
+        ...state.circuit.nodes.map(n => n.id),
+      ])
+    }
+    if (introCamera.light === 'focus') return new Set(inputs.map(i => i.id))
+    return highlight
+  }, [introCamera.light, inputs, outputs, state.circuit.nodes, highlight])
+
+  const spotlightOn = litIds.size > 0
 
   /*
    * The display is a read-out of the level's outputs, not of the circuit's
@@ -392,15 +461,12 @@ export function Board({
   const segments: SegmentValues = { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0 }
   for (const label of SEGMENT_IDS) segments[label] = values?.[label] === 1 ? 1 : 0
   const displayDimmed =
-    spotlightOn && !SEGMENT_IDS.some(label => highlight.has(`out:${label}`))
+    spotlightOn && !SEGMENT_IDS.some(label => litIds.has(`out:${label}`))
 
   const viewport = useViewport()
   const finePointer = useFinePointer()
   const directManipulation = finePointer && viewport !== 'phone'
 
-  const svgRef = useRef<SVGSVGElement | null>(null)
-  /* The board's own box: the ancestor walk for a scroll container starts here. */
-  const boardRef = useRef<HTMLDivElement | null>(null)
   const [hoverPin, setHoverPin] = useState<Pin | null>(null)
   const [cursor, setCursor] = useState<Point | null>(null)
   const [snapPin, setSnapPin] = useState<Pin | null>(null)
@@ -570,7 +636,12 @@ export function Board({
       return
     }
 
-    if (pending.node === pin.node && pending.pin === pin.pin) {
+    /*
+     * Clicking the source pin again puts the wire away. The role matters: a
+     * gate's output is pin 0 and so is its first input, so comparing the pin
+     * number alone would cancel a click on the part's own input.
+     */
+    if (role === 'out' && pending.node === pin.node && pending.pin === pin.pin) {
       dispatch({ type: 'CANCEL_WIRE' })
       clearPointer()
       setAnnouncement(`${label} released. The wire was cancelled.`)
@@ -634,7 +705,10 @@ export function Board({
       hoverPin.node === pin.node &&
       hoverPin.pin === pin.pin
     const connectable =
-      !!pending && role === 'in' && !drivenInputs.has(`${pin.node}:${pin.pin}`)
+      !!pending &&
+      role === 'in' &&
+      pending.node !== pin.node &&
+      !drivenInputs.has(`${pin.node}:${pin.pin}`)
     return { connectable, pending: pendingHere, hovered }
   }
 
@@ -654,7 +728,11 @@ export function Board({
     setCursor(point)
     setSnapPin(
       state.pendingWire
-        ? nearestInputPin(state.circuit, point, SNAP_RADIUS, { chips, excludeDriven: true })
+        ? nearestInputPin(state.circuit, point, SNAP_RADIUS, {
+            chips,
+            excludeDriven: true,
+            excludeNode: state.pendingWire.node,
+          })
         : null,
     )
   }
@@ -933,7 +1011,13 @@ export function Board({
         borderRadius: 8,
         overflow: 'hidden',
         border: '1px solid var(--lab-line)',
-        minWidth: minWidth === undefined ? undefined : minWidth + displaySlot,
+        /*
+         * On a phone the board is wider than the screen and scrolls. For the
+         * opening camera it shrinks to the screen instead, so the whole bench
+         * can be seen at once; it grows back to `restingWidth` as the camera
+         * pulls out.
+         */
+        minWidth: shrinkForIntro ? 0 : restingWidth,
       }}
     >
       <svg
@@ -971,7 +1055,7 @@ export function Board({
           if (!fromNode || !toNode) return null
           const from = pinAt(fromNode, wire.from.pin, 'out', chips)
           const to = pinAt(toNode, wire.to.pin, 'in', chips)
-          const inSpotlight = highlight.has(wire.from.node) && highlight.has(wire.to.node)
+          const inSpotlight = litIds.has(wire.from.node) && litIds.has(wire.to.node)
           return (
             <WirePath
               key={i}
@@ -999,8 +1083,8 @@ export function Board({
             y={inp.y}
             height={inp.height}
             labelSide={inp.labelSide}
-            highlight={highlight.has(inp.id)}
-            dimmed={spotlightOn && !highlight.has(inp.id)}
+            highlight={litIds.has(inp.id)}
+            dimmed={spotlightOn && !litIds.has(inp.id)}
             value={values?.[inp.label]}
             onToggle={onToggleInput ? () => onToggleInput(inp.label) : undefined}
             onPinClick={handlePin}
@@ -1019,8 +1103,8 @@ export function Board({
             y={out.y}
             height={out.height}
             labelSide={out.labelSide}
-            highlight={highlight.has(out.id)}
-            dimmed={spotlightOn && !highlight.has(out.id)}
+            highlight={litIds.has(out.id)}
+            dimmed={spotlightOn && !litIds.has(out.id)}
             lit={values?.[out.label] === 1}
             floating={floatingSet.has(`${out.id}:0`)}
             onPinClick={handlePin}
@@ -1055,8 +1139,8 @@ export function Board({
                 <GateShape
                   key={node.id}
                   node={display}
-                  highlight={highlight.has(node.id)}
-                  dimmed={spotlightOn && !highlight.has(node.id)}
+                  highlight={litIds.has(node.id)}
+                  dimmed={spotlightOn && !litIds.has(node.id)}
                   selected={state.selected === node.id}
                   onSelect={() => selectNode(node)}
                   onBodyClick={() => clickPart(node)}
@@ -1083,8 +1167,8 @@ export function Board({
                 node={display}
                 title={chipTitle(node.levelId)}
                 chips={context}
-                highlight={highlight.has(node.id)}
-                dimmed={spotlightOn && !highlight.has(node.id)}
+                highlight={litIds.has(node.id)}
+                dimmed={spotlightOn && !litIds.has(node.id)}
                 selected={state.selected === node.id}
                 onSelect={() => selectNode(node)}
                 onBodyClick={() => clickPart(node)}
@@ -1100,6 +1184,19 @@ export function Board({
             )
           })}
       </svg>
+
+      {/*
+        The opening camera is not a modal: any tap ends it and hands the board
+        back. A real button keeps that skip reachable by keyboard and reader.
+      */}
+      {introCamera.active ? (
+        <button
+          type="button"
+          className="lab-intro-skip"
+          aria-label="Skip the opening hint"
+          onClick={introCamera.skip}
+        />
+      ) : null}
 
       {floatingNote ? (
         <p
