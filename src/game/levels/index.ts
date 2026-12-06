@@ -2,8 +2,12 @@ import type { Level, ChipMap } from './types';
 import { l1 } from './01-light-it-up';
 import { l2 } from './02-inverter';
 import { l3 } from './03-only-when-both';
+import { l4 } from './04-exactly-one';
+import { l5 } from './05-majority-rules';
+import { l6 } from './06-half-adder';
+import { l7 } from './07-full-adder';
 
-export const LEVELS: Level[] = [l1, l2, l3];
+export const LEVELS: Level[] = [l1, l2, l3, l4, l5, l6, l7];
 
 export function getLevel(id: string): Level | undefined {
   return LEVELS.find(l => l.id === id);

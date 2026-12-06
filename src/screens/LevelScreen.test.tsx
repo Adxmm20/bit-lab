@@ -8,6 +8,9 @@ import { PROGRESS_KEY } from '../game/progress'
 import { l1 } from '../game/levels/01-light-it-up'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
+import { l7 } from '../game/levels/07-full-adder'
+import type { Level } from '../game/levels/types'
+import type { Pin } from '../engine/types'
 
 function fakeStorage(): Storage {
   const map = new Map<string, string>()
@@ -40,6 +43,35 @@ async function buildInverter(user: ReturnType<typeof userEvent.setup>) {
 async function buildDirectWire(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByLabelText('output pin A'))
   await user.click(screen.getByLabelText('input pin Y'))
+}
+
+/**
+ * Build a level's reference circuit through the UI, in the order a player
+ * would: place each gate (they get ids g1, g2, …), then click every wire.
+ * Lets a test solve any level without hard-coding its pin labels.
+ */
+async function buildReference(user: ReturnType<typeof userEvent.setup>, level: Level) {
+  const gateIds = new Map<string, string>()
+  let placed = 0
+
+  for (const node of level.reference.nodes) {
+    if (node.kind !== 'gate') continue
+    await user.click(screen.getByTestId(`palette-${node.gate}`))
+    gateIds.set(node.id, `g${++placed}`)
+  }
+
+  function label(pin: Pin, role: 'in' | 'out'): string {
+    const node = level.reference.nodes.find(n => n.id === pin.node)!
+    if (node.kind === 'input') return `output pin ${node.label}`
+    if (node.kind === 'output') return `input pin ${node.label}`
+    const id = gateIds.get(node.id)!.toUpperCase()
+    return role === 'out' ? `output pin ${id}` : `input pin ${id}${pin.pin}`
+  }
+
+  for (const wire of level.reference.wires) {
+    await user.click(screen.getByLabelText(label(wire.from, 'out')))
+    await user.click(screen.getByLabelText(label(wire.to, 'in')))
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -395,15 +427,9 @@ describe('LevelScreen', () => {
   it('offers the map instead of Next after the final level', async () => {
     const user = userEvent.setup()
     const onNext = vi.fn()
-    render(<LevelScreen level={l3} onNext={onNext} />)
+    render(<LevelScreen level={l7} onNext={onNext} />)
 
-    await user.click(screen.getByTestId('palette-AND'))
-    await user.click(screen.getByTestId('pin-in:A-out-0'))
-    await user.click(screen.getByTestId('pin-g1-in-0'))
-    await user.click(screen.getByTestId('pin-in:B-out-0'))
-    await user.click(screen.getByTestId('pin-g1-in-1'))
-    await user.click(screen.getByTestId('pin-g1-out-0'))
-    await user.click(screen.getByTestId('pin-out:Y-in-0'))
+    await buildReference(user, l7)
     await user.click(screen.getByRole('button', { name: /run/i }))
 
     const panel = await screen.findByLabelText('Level solved')
