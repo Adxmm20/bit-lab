@@ -71,12 +71,14 @@ function PinTarget({ node, pin, role, x, y, label, onPinClick }: PinTargetProps)
 type GateShapeProps = {
   node: CircuitNode & { kind: 'gate' }
   highlight?: boolean
+  /** Outside the hint spotlight: fade it without moving it. */
+  dimmed?: boolean
   selected?: boolean
   onSelect?: (id: string) => void
   onPinClick?: PinHandler
 }
 
-export function GateShape({ node, highlight, selected, onSelect, onPinClick }: GateShapeProps) {
+export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinClick }: GateShapeProps) {
   const inputCount = gateInputCount(node.gate)
   const h = inputCount === 1 ? GATE_H_SINGLE : GATE_H_DOUBLE
   const strokeColor = selected || highlight ? '#f59e0b' : '#666'
@@ -93,6 +95,8 @@ export function GateShape({ node, highlight, selected, onSelect, onPinClick }: G
       role="button"
       aria-label={`gate ${node.gate}`}
       tabIndex={0}
+      data-dimmed={dimmed ? 'true' : 'false'}
+      className={dimmed ? 'lab-dim' : undefined}
       style={{ cursor: 'pointer' }}
       onClick={() => onSelect?.(node.id)}
       onKeyDown={event => {
@@ -165,12 +169,14 @@ type SwitchNodeProps = {
   x: number
   y: number
   highlight?: boolean
+  /** Outside the hint spotlight: fade it without moving it. */
+  dimmed?: boolean
   value?: Bit
   onToggle?: () => void
   onPinClick?: PinHandler
 }
 
-export function SwitchNode({ id, label, x, y, highlight, value, onToggle, onPinClick }: SwitchNodeProps) {
+export function SwitchNode({ id, label, x, y, highlight, dimmed, value, onToggle, onPinClick }: SwitchNodeProps) {
   const strokeColor = highlight ? '#f59e0b' : '#666'
   const outputPt = pinPoint({ id, kind: 'input', label, x, y }, 0, 'out')
   const on = value === 1
@@ -181,6 +187,8 @@ export function SwitchNode({ id, label, x, y, highlight, value, onToggle, onPinC
       aria-label={`switch ${label}`}
       aria-pressed={on}
       tabIndex={0}
+      data-dimmed={dimmed ? 'true' : 'false'}
+      className={dimmed ? 'lab-dim' : undefined}
       style={{ cursor: 'pointer' }}
       onClick={onToggle}
       onKeyDown={event => {
@@ -248,6 +256,8 @@ type BulbNodeProps = {
   x: number
   y: number
   highlight?: boolean
+  /** Outside the hint spotlight: fade it without moving it. */
+  dimmed?: boolean
   lit?: boolean
   onPinClick?: PinHandler
 }
@@ -256,12 +266,18 @@ type BulbNodeProps = {
  * A bulb is level furniture: it never selects and never deletes. Only its
  * input pin is interactive, so a stray Delete cannot remove the level output.
  */
-export function BulbNode({ id, label, x, y, highlight, lit, onPinClick }: BulbNodeProps) {
+export function BulbNode({ id, label, x, y, highlight, dimmed, lit, onPinClick }: BulbNodeProps) {
   const strokeColor = highlight ? '#f59e0b' : '#666'
   const inputPt = pinPoint({ id, kind: 'output', label, x, y }, 0, 'in')
 
   return (
-    <g aria-label={`bulb ${label}`} data-testid={`bulb-${id}`} data-lit={lit ? 'true' : 'false'}>
+    <g
+      aria-label={`bulb ${label}`}
+      data-testid={`bulb-${id}`}
+      data-lit={lit ? 'true' : 'false'}
+      data-dimmed={dimmed ? 'true' : 'false'}
+      className={dimmed ? 'lab-dim' : undefined}
+    >
       {/* Input pin */}
       <PinTarget
         node={id}

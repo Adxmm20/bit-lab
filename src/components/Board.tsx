@@ -93,6 +93,7 @@ export function Board({
   const sy = -PADDING
   const sw = level.board.w + 2 * PADDING
   const sh = level.board.h + 2 * PADDING
+  const spotlightOn = highlight.size > 0
 
   /* Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
@@ -188,7 +189,17 @@ export function Board({
           if (!fromNode || !toNode) return null
           const from = pinPoint(fromNode, wire.from.pin, 'out')
           const to = pinPoint(toNode, wire.to.pin, 'in')
-          return <WirePath key={i} from={from} to={to} active={pulse} />
+          const inSpotlight = highlight.has(wire.from.node) && highlight.has(wire.to.node)
+          return (
+            <WirePath
+              key={i}
+              from={from}
+              to={to}
+              active={pulse}
+              highlighted={spotlightOn && inSpotlight}
+              dimmed={spotlightOn && !inSpotlight}
+            />
+          )
         })}
 
         {/* Spec inputs → switches */}
@@ -200,6 +211,7 @@ export function Board({
             x={inp.x}
             y={inp.y}
             highlight={highlight.has(inp.id)}
+            dimmed={spotlightOn && !highlight.has(inp.id)}
             value={values?.[inp.label]}
             onToggle={onToggleInput ? () => onToggleInput(inp.label) : undefined}
             onPinClick={handlePin}
@@ -215,6 +227,7 @@ export function Board({
             x={out.x}
             y={out.y}
             highlight={highlight.has(out.id)}
+            dimmed={spotlightOn && !highlight.has(out.id)}
             lit={values?.[out.label] === 1}
             onPinClick={handlePin}
           />
@@ -228,6 +241,7 @@ export function Board({
               key={node.id}
               node={node as CircuitNode & { kind: 'gate' }}
               highlight={highlight.has(node.id)}
+              dimmed={spotlightOn && !highlight.has(node.id)}
               selected={state.selected === node.id}
               onSelect={() => selectNode(node)}
               onPinClick={handlePin}

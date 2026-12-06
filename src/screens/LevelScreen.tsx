@@ -5,6 +5,7 @@ import type { BoardAction, BoardState } from '../game/board'
 import { boardReducer, snapToGrid, GATE_W, GATE_H_DOUBLE } from '../game/board'
 import { evaluateSpec } from '../engine/truth'
 import type { SpecResult } from '../engine/truth'
+import { failingOutputs, spotlight } from '../engine/cone'
 import { evaluateCircuit } from '../engine/evaluate'
 import { resultFor } from '../game/scoring'
 import type { LevelResult } from '../game/scoring'
@@ -16,6 +17,8 @@ import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
 import { ConceptCard } from '../components/ConceptCard'
 import { StarRating } from '../components/StarRating'
+import { HintButton } from '../components/HintButton'
+import type { HintTier } from '../components/HintButton'
 
 type LevelScreenProps = {
   level: Level
@@ -27,10 +30,11 @@ type LevelScreenProps = {
   onSolved?: (result: LevelResult) => void
   /** Injected so tests and the app can share the same progress file safely. */
   storage?: Storage
+  /** Whether a hint was already used; Reset starts a fresh, hint-free attempt. */
   hintUsed?: boolean
 }
 
-/** No hint spotlight yet (Task 12); a shared empty set keeps renders stable. */
+/** No spotlight is showing; a shared empty set keeps renders stable. */
 const NO_HIGHLIGHT: Set<NodeId> = new Set()
 
 /** One pulse, comfortably under the 250 ms ceiling from the design. */
@@ -105,7 +109,14 @@ function interactiveReducer(state: BoardState, action: BoardAction): BoardState 
  * Run is lazy — mounting evaluates nothing, and a result only ever describes
  * the exact circuit snapshot it was computed from.
  */
-export function LevelScreen({ level, onNext, onBack, onSolved, storage, hintUsed = false }: LevelScreenProps) {
+export function LevelScreen({
+  level,
+  onNext,
+  onBack,
+  onSolved,
+  storage,
+  hintUsed: hintUsedInitially = false,
+}: LevelScreenProps) {
   const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(() => zeroInputs(level))
   const [touched, setTouched] = useState(false)
@@ -113,6 +124,11 @@ export function LevelScreen({ level, onNext, onBack, onSolved, storage, hintUsed
   const [wireMessage, setWireMessage] = useState<string | null>(null)
   const [pulse, setPulse] = useState(false)
   const [solved, setSolved] = useState<LevelResult | null>(null)
+  const [hintTier, setHintTier] = useState<HintTier>(0)
+  const [hintOpen, setHintOpen] = useState(false)
+  const [hintUsed, setHintUsed] = useState(hintUsedInitially)
+  const [failingBulbs, setFailingBulbs] = useState<string[]>([])
+  const [highlight, setHighlight] = useState<Set<NodeId> | null>(null)
   const solveTimer = useRef<number | null>(null)
 
   const result = run && run.circuit === state.circuit ? run.result : null
@@ -178,6 +194,9 @@ export function LevelScreen({ level, onNext, onBack, onSolved, storage, hintUsed
     stopSolveTimer()
     setPulse(false)
     setSolved(null)
+    /* Run is the player acting on the board: the spotlight has done its job. */
+    setHighlight(null)
+    setHintOpen(false)
 
     const circuit = state.circuit
     const nextResult = evaluateSpec(circuit, level.spec)
@@ -207,6 +226,37 @@ export function LevelScreen({ level, onNext, onBack, onSolved, storage, hintUsed
     setWireMessage(null)
     setPulse(false)
     setSolved(null)
+    /* A clean attempt starts hint-free, so three stars are earnable again. */
+    setHintTier(0)
+    setHintOpen(false)
+    setHintUsed(false)
+    setFailingBulbs([])
+    setHighlight(null)
+  }
+
+  /**
+   * Recompute the spotlight from the circuit as it is right now, not from the
+   * last Run. The player may ask for a hint before running anything, or after
+   * changing the board; either way the glow has to describe what is on screen.
+   */
+  function showSpotlight() {
+    const current = evaluateSpec(state.circuit, level.spec)
+    setFailingBulbs(failingOutputs(current, level.spec))
+    setHighlight(spotlight(state.circuit, current, level.spec))
+  }
+
+  function revealHint() {
+    if (hintTier === 3) return
+
+    /* Any hint clears the hint-free star for this attempt, free of charge. */
+    setHintUsed(true)
+
+    const nextTier: HintTier = hintTier === 0 ? 1 : hintTier === 1 ? 2 : 3
+    setHintTier(nextTier)
+    setHintOpen(true)
+
+    if (nextTier === 2) showSpotlight()
+    else setHighlight(null)
   }
 
   const passed = result ? result.rows.filter(row => row.pass).length : 0
@@ -271,13 +321,21 @@ export function LevelScreen({ level, onNext, onBack, onSolved, storage, hintUsed
         </div>
       </header>
 
+      <HintButton
+        tier={hintTier}
+        level={level}
+        failing={failingBulbs}
+        open={hintOpen}
+        onRequest={revealHint}
+      />
+
       <Palette gates={level.palette} onPlace={place} />
 
       <Board
         state={state}
         dispatch={dispatch}
         level={level}
-        highlight={NO_HIGHLIGHT}
+        highlight={highlight ?? NO_HIGHLIGHT}
         values={live}
         onToggleInput={toggleInput}
         onWireRejected={setWireMessage}
