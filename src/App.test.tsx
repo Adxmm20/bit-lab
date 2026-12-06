@@ -91,4 +91,21 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { name: /choose a level/i })).toBeInTheDocument()
   })
+
+  it('opens the sandbox from the map without touching progress', async () => {
+    const saved = JSON.stringify({
+      version: 1,
+      levels: { 'four-bit-adder': { stars: 1, bestGates: 4 } },
+    })
+    window.localStorage.setItem(PROGRESS_KEY, saved)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: /continue/i }))
+    await user.click(screen.getByRole('button', { name: /sandbox/i }))
+
+    expect(screen.getByRole('heading', { name: /sandbox/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^run$/i })).not.toBeInTheDocument()
+    expect(window.localStorage.getItem(PROGRESS_KEY)).toBe(saved)
+  })
 })

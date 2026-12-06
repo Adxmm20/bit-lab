@@ -1,12 +1,13 @@
 import type { Level } from '../game/levels/types'
 import { LEVELS } from '../game/levels'
 import type { Progress } from '../game/progress'
-import { isSolved, isUnlocked, nextToPlay } from '../game/navigation'
+import { isSandboxUnlocked, isSolved, isUnlocked, nextToPlay } from '../game/navigation'
 import { StarRating } from '../components/StarRating'
 
 type LevelMapProps = {
   progress: Progress
   onOpen: (levelId: string) => void
+  onOpenSandbox?: () => void
   onBack?: () => void
 }
 
@@ -29,7 +30,7 @@ const CHAPTERS: Chapter[] = [
  * The level select. Locked levels stay on the page, greyed out, so the player
  * can see the road ahead instead of wondering where the game went.
  */
-export function LevelMap({ progress, onOpen, onBack }: LevelMapProps) {
+export function LevelMap({ progress, onOpen, onOpenSandbox, onBack }: LevelMapProps) {
   const nextUp = nextToPlay(progress)
   const solvedCount = LEVELS.filter(level => isSolved(level.id, progress)).length
   const starCount = LEVELS.reduce(
@@ -136,7 +137,7 @@ export function LevelMap({ progress, onOpen, onBack }: LevelMapProps) {
                 ))}
                 {chapter.key === 'bonus' ? (
                   <li>
-                    <SandboxTile />
+                    <SandboxTile progress={progress} onOpen={onOpenSandbox} />
                   </li>
                 ) : null}
               </ul>
@@ -189,16 +190,28 @@ function LevelTile({ level, progress, onOpen, nextUp }: LevelTileProps) {
   )
 }
 
-/** The sandbox is the reward for the last machine level; Task 15 builds it. */
-function SandboxTile() {
+/** The sandbox is the reward for the last machine level. */
+function SandboxTile({ progress, onOpen }: { progress: Progress; onOpen?: () => void }) {
+  const unlocked = isSandboxUnlocked(progress)
+
   return (
-    <button type="button" disabled style={{ ...tile, ...lockedTile }}>
+    <button
+      type="button"
+      onClick={onOpen}
+      disabled={!unlocked}
+      style={{
+        ...tile,
+        ...(unlocked ? null : lockedTile),
+      }}
+    >
       <span style={tileTopLine}>
         <span style={{ fontSize: 17, fontWeight: 700 }}>Sandbox</span>
-        <span style={lockPill}>Locked</span>
+        {unlocked ? <span style={freePill}>Free build</span> : <span style={lockPill}>Locked</span>}
       </span>
       <span style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--lab-ink-dim)' }}>
-        Solve the 4-bit adder first.
+        {unlocked
+          ? 'Every gate, no score. Try anything.'
+          : 'Solve the four-bit adder first.'}
       </span>
     </button>
   )
@@ -313,6 +326,19 @@ const lockPill = {
   borderRadius: 999,
   border: '1px solid var(--lab-line)',
   color: 'var(--lab-ink-dim)',
+  fontFamily: 'var(--lab-font-mono)',
+  fontSize: 11,
+  fontWeight: 700,
+  letterSpacing: '0.04em',
+  textTransform: 'uppercase' as const,
+}
+
+const freePill = {
+  marginLeft: 'auto',
+  padding: '2px 8px',
+  borderRadius: 999,
+  border: '1px solid var(--lab-accent)',
+  color: 'var(--lab-accent)',
   fontFamily: 'var(--lab-font-mono)',
   fontSize: 11,
   fontWeight: 700,

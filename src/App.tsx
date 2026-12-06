@@ -8,6 +8,7 @@ import { nextToPlay } from './game/navigation'
 import { TitleScreen } from './screens/TitleScreen'
 import { LevelMap } from './screens/LevelMap'
 import { LevelScreen } from './screens/LevelScreen'
+import { Sandbox } from './screens/Sandbox'
 import './styles/tokens.css'
 
 const EMPTY_PROGRESS: Progress = { version: 1, levels: {} }
@@ -68,12 +69,16 @@ function App() {
       <LevelMap
         progress={progress}
         onOpen={openLevel}
+        onOpenSandbox={() => setScreen({ name: 'sandbox' })}
         onBack={() => setScreen({ name: 'title' })}
       />
     )
   }
 
-  /* The sandbox is not reachable yet: its tile stays locked until Task 15. */
+  if (screen.name === 'sandbox') {
+    return <Sandbox onBack={openMap} />
+  }
+
   return (
     <TitleScreen
       hasProgress={hasSavedProgress(progress)}
