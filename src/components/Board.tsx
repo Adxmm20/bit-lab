@@ -634,7 +634,10 @@ export function Board({
       hoverPin.node === pin.node &&
       hoverPin.pin === pin.pin
     const connectable =
-      !!pending && role === 'in' && !drivenInputs.has(`${pin.node}:${pin.pin}`)
+      !!pending &&
+      role === 'in' &&
+      pending.node !== pin.node &&
+      !drivenInputs.has(`${pin.node}:${pin.pin}`)
     return { connectable, pending: pendingHere, hovered }
   }
 
@@ -654,7 +657,11 @@ export function Board({
     setCursor(point)
     setSnapPin(
       state.pendingWire
-        ? nearestInputPin(state.circuit, point, SNAP_RADIUS, { chips, excludeDriven: true })
+        ? nearestInputPin(state.circuit, point, SNAP_RADIUS, {
+            chips,
+            excludeDriven: true,
+            excludeNode: state.pendingWire.node,
+          })
         : null,
     )
   }

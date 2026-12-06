@@ -48,6 +48,19 @@ describe('Board wiring affordances', () => {
     expect(screen.getByLabelText('output pin B')).toHaveAttribute('data-pending', 'false')
   })
 
+  it('never advertises an input on the part the wire started from', () => {
+    const pendingOnGate: BoardState = {
+      ...idle,
+      pendingWire: { node: 'g1', pin: 0 },
+    }
+    render(<Board state={pendingOnGate} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+
+    expect(screen.getByLabelText('input pin G10')).toHaveAttribute('data-connectable', 'false')
+    expect(screen.getByLabelText('input pin G11')).toHaveAttribute('data-connectable', 'false')
+    /* Another part is still a fair target. */
+    expect(screen.getByLabelText('input pin Y')).toHaveAttribute('data-connectable', 'true')
+  })
+
   it('does not advertise an input that already has a driver', () => {
     const driven: BoardState = {
       circuit: {

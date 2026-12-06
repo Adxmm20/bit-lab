@@ -184,3 +184,17 @@ describe('nearestInputPin driven inputs', () => {
     })
   })
 })
+
+/* ---------- nearestInputPin: the part the wire comes from ---------- */
+
+describe('nearestInputPin excludes the source part', () => {
+  it('never snaps onto an input of the part the wire started from', () => {
+    expect(nearestInputPin(gateCircuit, nearInput0, 30, { excludeNode: 'g1' })).toBeNull()
+  })
+
+  it('still snaps to other parts while excluding the source', () => {
+    expect(
+      nearestInputPin(gateCircuit, { x: 262, y: 132 }, 30, { excludeNode: 'g1' })?.node,
+    ).toBe('o')
+  })
+})

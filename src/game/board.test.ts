@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { boardReducer, nextGateSlot, nodeBox, outputsDriven, snapToGrid, wireError } from './board'
 import type { BoardState } from './board'
-import type { Circuit, CircuitNode, Wire } from '../engine/types'
+import type { ChipMap, Circuit, CircuitNode, Wire } from '../engine/types'
 import { validateCircuit } from '../engine/graph'
 
 /* ---------- helpers ---------- */
@@ -309,6 +309,44 @@ describe('wiring rules', () => {
 
   it('cancels on Esc and on clicking the same pin', () => {
     expect(boardReducer(pending, { type: 'CANCEL_WIRE' }).pendingWire).toBeNull()
+  })
+
+  it('rejects a part wiring into itself', () => {
+    /* A gate feeding its own input is never useful: it can only make a loop. */
+    const self: BoardState = {
+      circuit: { nodes: [{ id: 'g1', kind: 'gate', gate: 'AND', x: 0, y: 0 }], wires: [] },
+      pendingWire: { node: 'g1', pin: 0 },
+      selected: null,
+      history: [],
+    }
+
+    expect(wireError(self, { node: 'g1', pin: 0 })).toMatch(/itself/i)
+
+    const s = boardReducer(self, { type: 'COMPLETE_WIRE', pin: { node: 'g1', pin: 0 } })
+    expect(s.circuit.wires).toHaveLength(0)
+    expect(s.pendingWire).not.toBeNull()
+  })
+
+  it('names the part the player can see in the self-wire rejection', () => {
+    /* A chip's outputs follow its inputs: two inputs means output pin 2. */
+    const chips: ChipMap = {
+      'half-adder': {
+        nodes: [
+          { id: 'in:A', kind: 'input', label: 'A', x: 0, y: 0 },
+          { id: 'in:B', kind: 'input', label: 'B', x: 0, y: 48 },
+          { id: 'out:Y', kind: 'output', label: 'Y', x: 200, y: 24 },
+        ],
+        wires: [],
+      },
+    }
+    const chip: BoardState = {
+      circuit: { nodes: [{ id: 'c1', kind: 'chip', levelId: 'half-adder', x: 0, y: 0 }], wires: [] },
+      pendingWire: { node: 'c1', pin: 2 },
+      selected: null,
+      history: [],
+    }
+
+    expect(wireError(chip, { node: 'c1', pin: 1 }, chips)).toMatch(/chip/i)
   })
 })
 
