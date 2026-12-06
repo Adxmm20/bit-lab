@@ -171,3 +171,28 @@ it('evaluates two-input gates', () => {
   expect(run('NAND', 1, 1)).toBe(0);
   expect(run('NOR', 0, 0)).toBe(1);
 });
+
+it('evaluates a duplicate driver without throwing, using the first wire', () => {
+  const c: Circuit = {
+    nodes: [input('a', 'A'), input('b', 'B'), gate('n', 'NOT'), output('y', 'Y')],
+    wires: [
+      wire(['a', 0], ['n', 0]), // first wire: A = 0
+      wire(['b', 0], ['n', 0]), // duplicate driver: B = 1
+      wire(['n', 0], ['y', 0]),
+    ],
+  };
+  expect(() => evaluateCircuit(c, { A: 0, B: 1 })).not.toThrow();
+  // The first wire wins, so NOT reads 0 and drives 1 (the second wire would drive 0).
+  expect(evaluateCircuit(c, { A: 0, B: 1 }).outputs).toEqual({ Y: 1 });
+});
+
+it('evaluates a wire referencing an unknown node without throwing', () => {
+  const c: Circuit = {
+    nodes: [gate('n', 'NOT'), output('y', 'Y')],
+    wires: [wire(['ghost', 0], ['n', 0]), wire(['n', 0], ['y', 0])],
+  };
+  expect(() => evaluateCircuit(c, {})).not.toThrow();
+  const r = evaluateCircuit(c, {});
+  expect(r.outputs).toEqual({ Y: 1 });
+  expect(r.error).toBeNull();
+});
