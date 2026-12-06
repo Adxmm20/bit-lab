@@ -1,5 +1,7 @@
 import { LEVELS, chipCircuits, getLevel } from './index';
 import { evaluateSpec, rowsFromFn } from '../../engine/truth';
+import { nextGateSlot, nodeBox } from '../board';
+import type { CircuitNode } from '../../engine/types';
 
 it.each(LEVELS.map(l => [l.id, l] as const))('%s reference circuit satisfies its spec', (_id, level) => {
   const r = evaluateSpec(level.reference, level.spec, { chips: chipCircuits() });
@@ -53,14 +55,14 @@ it('the bonus level is optional and comes last', () => {
 });
 it('the bonus level is a 3-bit seven-segment encoder', () => {
   const l = getLevel('show-the-answer')!;
-  expect(l.spec.inputs).toEqual(['B0', 'B1', 'B2']);
+  expect(l.spec.inputs).toEqual(['B2', 'B1', 'B0']);
   expect(l.spec.outputs).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
   expect(l.spec.rows).toHaveLength(8);
   expect(l.palette).toEqual(['NOT', 'AND', 'OR', 'XOR']);
-  expect(l.par).toBe(30);
-  expect(l.board).toEqual({ w: 1040, h: 560 });
+  expect(l.par).toBe(48);
+  expect(l.board).toEqual({ w: 1280, h: 760 });
 });
-it('the bonus level shows the standard seven-segment digits 0 to 7', () => {
+it('the bonus level shows the standard seven-segment digits 0 to 7 in order', () => {
   const patterns = [
     '1111110',
     '0110000',
@@ -72,11 +74,38 @@ it('the bonus level shows the standard seven-segment digits 0 to 7', () => {
     '1110000',
   ];
   const l = getLevel('show-the-answer')!;
-  const digits = l.spec.rows.map(row => row.in[0] + 2 * row.in[1] + 4 * row.in[2]);
+  const digits = l.spec.rows.map(row => row.in[0] * 4 + row.in[1] * 2 + row.in[2]);
 
-  expect(new Set(digits).size).toBe(8);
+  expect(digits).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   for (const row of l.spec.rows) {
-    const digit = row.in[0] + 2 * row.in[1] + 4 * row.in[2];
+    const digit = row.in[0] * 4 + row.in[1] * 2 + row.in[2];
     expect(row.out.join('')).toBe(patterns[digit]);
+  }
+});
+it('the bonus board holds at least par non-overlapping gate slots', () => {
+  const l = getLevel('show-the-answer')!;
+  const nodes: CircuitNode[] = [];
+
+  for (let i = 0; i < l.par; i++) {
+    const { x, y } = nextGateSlot(l.board, nodes);
+    nodes.push({ id: `g${i}`, kind: 'gate', gate: 'AND', x, y });
+  }
+
+  expect(new Set(nodes.map(n => `${n.x},${n.y}`)).size).toBe(l.par);
+
+  const boxes = nodes.map(n => nodeBox(n));
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i];
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.w).toBeLessThanOrEqual(l.board.w);
+    expect(box.y + box.h).toBeLessThanOrEqual(l.board.h);
+
+    for (let j = i + 1; j < boxes.length; j++) {
+      const other = boxes[j];
+      const overlapX = Math.min(box.x + box.w, other.x + other.w) - Math.max(box.x, other.x);
+      const overlapY = Math.min(box.y + box.h, other.y + other.h) - Math.max(box.y, other.y);
+      expect(overlapX > 0 && overlapY > 0).toBe(false);
+    }
   }
 });

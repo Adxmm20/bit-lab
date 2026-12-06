@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useState } from 'react'
 import type { Bit, Circuit, GateKind } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
@@ -86,6 +86,14 @@ export function Sandbox({ onBack }: SandboxProps) {
   const viewport = useViewport()
   const [state, dispatch] = useReducer(interactiveReducer, undefined, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(zeroInputs)
+  const [wireMessage, setWireMessage] = useState<string | null>(null)
+
+  /* Keep a rejected wire on screen long enough to read, then get out of the way. */
+  useEffect(() => {
+    if (!wireMessage) return
+    const timer = window.setTimeout(() => setWireMessage(null), 2400)
+    return () => window.clearTimeout(timer)
+  }, [wireMessage])
 
   const live = useMemo<Record<string, Bit>>(() => {
     const result = evaluateCircuit(state.circuit, values, { chips: CHIPS })
@@ -216,8 +224,22 @@ export function Sandbox({ onBack }: SandboxProps) {
             chips={CHIPS}
             values={live}
             onToggleInput={toggleInput}
+            onWireRejected={setWireMessage}
             minWidth={phone ? Math.max(640, SANDBOX.board.w + 80) : undefined}
           />
+
+          {wireMessage ? (
+            <p
+              role="status"
+              style={{
+                margin: '8px 0 0',
+                color: 'var(--lab-accent)',
+                fontWeight: 600,
+              }}
+            >
+              {`That connection isn't allowed: ${wireMessage}`}
+            </p>
+          ) : null}
         </div>
 
         {desktop ? null : palette}
