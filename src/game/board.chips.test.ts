@@ -36,8 +36,13 @@ describe('chipCountsOf', () => {
     })
   })
 
-  it('falls back to no pins when the chip map has no entry', () => {
-    expect(chipCountsOf(chip as CircuitNode & { kind: 'chip' })).toEqual({ inputs: 0, outputs: 0 })
+  it('falls back to the level registry when the chip map has no entry', () => {
+    // A Board rendered without a `chips` prop must still know a full adder has
+    // three inputs and two outputs, or its pins and wire endpoints collapse.
+    expect(chipCountsOf(chip as CircuitNode & { kind: 'chip' })).toEqual({
+      inputs: 3,
+      outputs: 2,
+    })
   })
 })
 

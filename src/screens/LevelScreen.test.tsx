@@ -441,10 +441,10 @@ describe('LevelScreen', () => {
 
   it('offers the map instead of Next when there is no next level', async () => {
     /*
-     * Level 8 is the real last level, but it is solved with chips, which the
-     * palette does not offer yet. This fixture is not on the ladder, so
-     * `nextLevel` has no successor and the end-of-ladder branch is exercised
-     * directly.
+     * Level 8 is the real last level and is solved with chips, so it cannot be
+     * used to exercise the end-of-ladder branch without building the whole
+     * adder. This fixture is not on the ladder, so `nextLevel` has no successor
+     * and that branch is tested directly.
      */
     const lastLevel: Level = {
       ...l1,
