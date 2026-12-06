@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
@@ -6,6 +6,7 @@ import { boardReducerWith, nextGateSlot } from '../game/board'
 import { chipCircuits } from '../game/levels'
 import { evaluateCircuit } from '../engine/evaluate'
 import { Board, specNodes } from '../components/Board'
+import { Bin } from '../components/Bin'
 import { Palette } from '../components/Palette'
 import { useViewport } from '../hooks/useViewport'
 
@@ -87,6 +88,15 @@ export function Sandbox({ onBack }: SandboxProps) {
   const [state, dispatch] = useReducer(interactiveReducer, undefined, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(zeroInputs)
   const [wireMessage, setWireMessage] = useState<string | null>(null)
+  const [overBin, setOverBin] = useState(false)
+  const binRef = useRef<HTMLButtonElement | null>(null)
+
+  /* Only gates and chips are deletable: switches and bulbs are level furniture. */
+  const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
+  const deletable =
+    selectedNode && (selectedNode.kind === 'gate' || selectedNode.kind === 'chip')
+      ? selectedNode
+      : null
 
   /* Keep a rejected wire on screen long enough to read, then get out of the way. */
   useEffect(() => {
@@ -110,6 +120,11 @@ export function Sandbox({ onBack }: SandboxProps) {
 
   function toggleInput(label: string) {
     setValues(current => ({ ...current, [label]: current[label] === 1 ? 0 : 1 }))
+  }
+
+  function deleteSelected() {
+    if (!deletable) return
+    dispatch({ type: 'DELETE_NODE', id: deletable.id })
   }
 
   function reset() {
@@ -211,21 +226,37 @@ export function Sandbox({ onBack }: SandboxProps) {
 
         <div
           style={{
-            overflowX: phone ? 'auto' : 'visible',
-            touchAction: phone ? 'pan-x' : undefined,
+            position: 'relative',
             minWidth: 0,
           }}
         >
-          <Board
-            state={state}
-            dispatch={dispatch}
-            level={SANDBOX}
-            highlight={NO_HIGHLIGHT}
-            chips={CHIPS}
-            values={live}
-            onToggleInput={toggleInput}
-            onWireRejected={setWireMessage}
-            minWidth={phone ? Math.max(640, SANDBOX.board.w + 80) : undefined}
+          <div
+            style={{
+              overflowX: phone ? 'auto' : 'visible',
+              touchAction: phone ? 'pan-x' : undefined,
+            }}
+          >
+            <Board
+              state={state}
+              dispatch={dispatch}
+              level={SANDBOX}
+              highlight={NO_HIGHLIGHT}
+              chips={CHIPS}
+              values={live}
+              onToggleInput={toggleInput}
+              onWireRejected={setWireMessage}
+              minWidth={phone ? Math.max(640, SANDBOX.board.w + 80) : undefined}
+              binRef={binRef}
+              onDragOverBin={setOverBin}
+            />
+          </div>
+
+          <Bin
+            ref={binRef}
+            active={!!deletable}
+            armed={overBin}
+            noun={deletable?.kind === 'chip' ? 'chip' : 'gate'}
+            onDelete={deleteSelected}
           />
 
           {wireMessage ? (

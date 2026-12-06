@@ -51,4 +51,20 @@ describe('Sandbox', () => {
 
     expect(screen.getByRole('status')).toHaveTextContent(/start a wire from an output pin/i)
   })
+
+  it('deletes a selected gate with the bin', async () => {
+    const user = userEvent.setup()
+    render(<Sandbox />)
+
+    await user.click(screen.getByRole('button', { name: 'AND' }))
+    await user.click(screen.getByLabelText('gate AND'))
+
+    const bin = screen.getByRole('button', { name: /delete/i })
+    expect(bin).toBeEnabled()
+
+    await user.click(bin)
+
+    expect(screen.queryByLabelText('gate AND')).not.toBeInTheDocument()
+    expect(bin).toBeDisabled()
+  })
 })

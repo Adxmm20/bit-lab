@@ -27,6 +27,8 @@ type ChipShapeProps = {
   dragging?: boolean
   /** The last drop was invalid: red border and a brief shake. */
   invalid?: boolean
+  /** Held over the bin: dim it so the drop reads as destructive. */
+  binTarget?: boolean
   onDragStart?: (event: React.PointerEvent<SVGGElement>) => void
 }
 
@@ -53,6 +55,7 @@ export function ChipShape({
   onPinHover,
   dragging,
   invalid,
+  binTarget,
   onDragStart,
 }: ChipShapeProps) {
   const opts = { chips }
@@ -75,7 +78,12 @@ export function ChipShape({
       tabIndex={0}
       data-testid={`chip-${node.id}`}
       data-dimmed={dimmed ? 'true' : 'false'}
-      className={[dimmed ? 'lab-dim' : '', dragging ? 'lab-part-dragging' : '', invalid ? 'lab-shake' : '']
+      className={[
+        dimmed ? 'lab-dim' : '',
+        dragging ? 'lab-part-dragging' : '',
+        invalid ? 'lab-shake' : '',
+        binTarget ? 'lab-part-over-bin' : '',
+      ]
         .filter(Boolean)
         .join(' ') || undefined}
       style={{

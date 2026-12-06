@@ -14,6 +14,7 @@ import type { LevelResult } from '../game/scoring'
 import { loadProgress, mergeResult, saveProgress } from '../game/progress'
 import { nextLevel } from '../game/navigation'
 import { Board, gateHeight, specNodes } from '../components/Board'
+import { Bin } from '../components/Bin'
 import { Palette } from '../components/Palette'
 import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
@@ -148,9 +149,18 @@ export function LevelScreen({
   const [failingBulbs, setFailingBulbs] = useState<string[]>([])
   const [highlight, setHighlight] = useState<Set<NodeId> | null>(null)
   const [armed, setArmed] = useState<Armed | null>(null)
+  const [overBin, setOverBin] = useState(false)
+  const binRef = useRef<HTMLButtonElement | null>(null)
   const solveTimer = useRef<number | null>(null)
 
   const result = run && run.circuit === state.circuit ? run.result : null
+
+  /* Only gates and chips are deletable: switches and bulbs are level furniture. */
+  const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
+  const deletable =
+    selectedNode && (selectedNode.kind === 'gate' || selectedNode.kind === 'chip')
+      ? selectedNode
+      : null
 
   // Bulb fill is a single-row preview of the live switches, and only once the
   // player has actually flipped something.
@@ -306,6 +316,15 @@ export function LevelScreen({
     setArmed(null)
   }
 
+  /**
+   * The bin's click path. A palette part owns the next board tap, so the bin
+   * stays inert while one is armed; only a selected gate or chip can go.
+   */
+  function deleteSelected() {
+    if (armed || !deletable) return
+    dispatch({ type: 'DELETE_NODE', id: deletable.id })
+  }
+
   function toggleInput(label: string) {
     setTouched(true)
     setValues(current => ({ ...current, [label]: current[label] === 1 ? 0 : 1 }))
@@ -422,7 +441,7 @@ export function LevelScreen({
   )
 
   const boardBlock = (
-    <div style={{ minWidth: 0 }}>
+    <div style={{ position: 'relative', minWidth: 0 }}>
       <div
         style={{
           overflowX: phone ? 'auto' : 'visible',
@@ -443,8 +462,18 @@ export function LevelScreen({
           onPlaceAt={armed ? placeAt : undefined}
           onPlaceKey={armed ? placeArmedInSlot : undefined}
           minWidth={phone ? Math.max(640, level.board.w + 80) : undefined}
+          binRef={binRef}
+          onDragOverBin={setOverBin}
         />
       </div>
+
+      <Bin
+        ref={binRef}
+        active={!!deletable && !armed}
+        armed={overBin}
+        noun={deletable?.kind === 'chip' ? 'chip' : 'gate'}
+        onDelete={deleteSelected}
+      />
 
       {armed ? (
         <p

@@ -31,6 +31,7 @@
   --lab-bulb-glow: rgba(245, 158, 11, 0.5);
   --lab-pass: #15803d;
   --lab-fail: #b91c1c;
+  --lab-fail-tint: rgba(185, 28, 28, 0.14);
 
   /* Parts sit on the bench: a soft shadow makes them read as objects. */
   --lab-part-shadow: drop-shadow(0 2px 3px rgba(60, 50, 30, 0.18));
@@ -79,6 +80,7 @@
     --lab-bulb-glow: rgba(251, 191, 36, 0.4);
     --lab-pass: #4ade80;
     --lab-fail: #f87171;
+    --lab-fail-tint: rgba(248, 113, 113, 0.16);
 
     /* No shadow in the dark: the lighter outline does that job instead. */
     --lab-part-shadow: none;
@@ -200,5 +202,67 @@
   /* No shake: the red border alone reports the invalid drop. */
   .lab-shake {
     animation: none;
+  }
+}
+
+/*
+ * The delete bin. It is an HTML overlay pinned to the board's top-right, so it
+ * keeps one size no matter what the board's viewBox is, and it stays put when
+ * the phone board scrolls sideways. 44px is the touch target; the drawn bin
+ * inside is 24px.
+ */
+.lab-bin {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--lab-line-strong);
+  border-radius: 10px;
+  background: var(--lab-surface);
+  color: var(--lab-ink-dim);
+  cursor: pointer;
+  transition:
+    transform 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.lab-bin:not(:disabled) {
+  color: var(--lab-ink);
+}
+
+.lab-bin:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* A part is over the bin: read the drop as destructive. */
+.lab-bin[data-over='true'] {
+  border-color: var(--lab-fail);
+  background: var(--lab-fail-tint);
+  color: var(--lab-fail);
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+/* The held part dims while it is over the bin. */
+.lab-part-over-bin {
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-bin {
+    transition: none;
+  }
+
+  /* No scale: the red border and tint carry the state. */
+  .lab-bin[data-over='true'] {
+    transform: none;
   }
 }

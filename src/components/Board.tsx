@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
 import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError } from '../game/board'
@@ -84,6 +84,23 @@ function svgPoint(svg: SVGSVGElement | null, clientX: number, clientY: number): 
   }
 }
 
+/**
+ * Whether a client-space point is inside an element. The bin is HTML beside the
+ * SVG, so its rect is already in client coordinates and needs no board
+ * transform: a scrolled or zoomed board cannot skew the test.
+ */
+function overElement(el: HTMLElement | null, clientX: number, clientY: number): boolean {
+  if (!el || typeof el.getBoundingClientRect !== 'function') return false
+  const rect = el.getBoundingClientRect()
+  if (rect.width <= 0 || rect.height <= 0) return false
+  return (
+    clientX >= rect.left &&
+    clientX <= rect.right &&
+    clientY >= rect.top &&
+    clientY <= rect.bottom
+  )
+}
+
 type BoardProps = {
   state: BoardState
   dispatch: React.Dispatch<BoardAction>
@@ -105,6 +122,10 @@ type BoardProps = {
   onPlaceKey?: () => void
   /** Minimum width on phones so the fixed-grid board scrolls instead of shrinking. */
   minWidth?: number
+  /** The HTML bin beside the board; a drop over it deletes instead of moving. */
+  binRef?: React.RefObject<HTMLElement | null>
+  /** Reports when a dragged part enters or leaves the bin, so the parent can highlight it. */
+  onDragOverBin?: (over: boolean) => void
 }
 
 /** A chip's label is the level title it was built from, never its raw id. */
@@ -222,6 +243,8 @@ export function Board({
   onPlaceAt,
   onPlaceKey,
   minWidth,
+  binRef,
+  onDragOverBin,
 }: BoardProps) {
   const { inputs, outputs } = specIO(level)
   const sx = -PADDING
@@ -246,6 +269,22 @@ export function Board({
   const [settle, setSettle] = useState<{ id: string; x: number; y: number } | null>(null)
   const invalidTimer = useRef<number | null>(null)
   const suppressClick = useRef(false)
+  /* The bin is HTML, so a drag can end on it without the SVG seeing the event. */
+  const overBinRef = useRef(false)
+  const [overBin, setOverBin] = useState(false)
+  const binOverCallback = useRef(onDragOverBin)
+
+  useEffect(() => {
+    binOverCallback.current = onDragOverBin
+  }, [onDragOverBin])
+
+  /** Publish a bin-over change once, not on every pointer move. */
+  const setBinOver = useCallback((over: boolean) => {
+    if (overBinRef.current === over) return
+    overBinRef.current = over
+    setOverBin(over)
+    binOverCallback.current?.(over)
+  }, [])
 
   /* Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
@@ -401,6 +440,7 @@ export function Board({
       moved: false,
     }
     setLiveDrag(null)
+    setBinOver(false)
   }
 
   /*
@@ -422,6 +462,9 @@ export function Board({
         drag.moved = true
       }
 
+      /* Client coordinates against the HTML bin, before any board maths. */
+      setBinOver(overElement(binRef?.current ?? null, event.clientX, event.clientY))
+
       const point = svgPoint(svgRef.current, event.clientX, event.clientY)
       if (!point) return
       if (!drag.grab) drag.grab = { x: point.x - drag.origin.x, y: point.y - drag.origin.y }
@@ -434,12 +477,33 @@ export function Board({
       dragRef.current = null
 
       /* Under the threshold this was a click; the click handler selects. */
-      if (!drag.moved) return
+      if (!drag.moved) {
+        setBinOver(false)
+        return
+      }
 
       suppressClick.current = true
       window.setTimeout(() => {
         suppressClick.current = false
       }, 0)
+
+      /*
+       * The bin test runs first and in client space. Releasing on the bin is a
+       * delete, full stop: no free-slot search, so the part cannot be both
+       * deleted and relocated by one drop.
+       */
+      const overBinNow = overElement(binRef?.current ?? null, event.clientX, event.clientY)
+      setBinOver(false)
+
+      if (overBinNow) {
+        setLiveDrag(null)
+        const dropped = state.circuit.nodes.find(n => n.id === drag.id)
+        /* Switches and bulbs never start a drag; this guard keeps it that way. */
+        if (dropped && (dropped.kind === 'gate' || dropped.kind === 'chip')) {
+          dispatch({ type: 'DELETE_NODE', id: dropped.id })
+        }
+        return
+      }
 
       const node = state.circuit.nodes.find(n => n.id === drag.id)
       const point = svgPoint(svgRef.current, event.clientX, event.clientY)
@@ -479,15 +543,24 @@ export function Board({
       setSettle({ id: node.id, x: slot.x, y: slot.y })
     }
 
+    /* A cancelled pointer abandons the drag: no move and no delete. */
+    function onPointerCancel(event: PointerEvent) {
+      const drag = dragRef.current
+      if (!drag || event.pointerId !== drag.pointerId) return
+      dragRef.current = null
+      setLiveDrag(null)
+      setBinOver(false)
+    }
+
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
-    window.addEventListener('pointercancel', onPointerUp)
+    window.addEventListener('pointercancel', onPointerCancel)
     return () => {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
-      window.removeEventListener('pointercancel', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
     }
-  }, [state, dispatch, chips, level])
+  }, [state, dispatch, chips, level, binRef, setBinOver])
 
   /* After the shake, the part settles into the free slot the drop found. */
   useEffect(() => {
@@ -683,6 +756,7 @@ export function Board({
                   onPinHover={directManipulation ? handlePinHover : undefined}
                   dragging={dragging}
                   invalid={invalid}
+                  binTarget={dragging && overBin}
                   onDragStart={event => startDrag(node, event)}
                 />
               )
@@ -709,6 +783,7 @@ export function Board({
                 onPinHover={directManipulation ? handlePinHover : undefined}
                 dragging={dragging}
                 invalid={invalid}
+                binTarget={dragging && overBin}
                 onDragStart={event => startDrag(node, event)}
               />
             )
