@@ -1,4 +1,4 @@
-import type { CircuitNode } from '../engine/types'
+import type { CircuitNode, Bit } from '../engine/types'
 import { GATE_W, GATE_H_SINGLE, GATE_H_DOUBLE, NODE_W, NODE_H, pinPoint } from '../game/board'
 import { gateInputCount } from '../engine/gates'
 
@@ -62,6 +62,7 @@ export function GateShape({ node, highlight, onPinClick }: GateShapeProps) {
       {inputPins.map(p => (
         <g key={`in-${p.pin}`}>
           <circle cx={p.x} cy={p.y} r={TOUCH_R} fill="transparent" style={{ cursor: 'pointer' }}
+            data-testid={`pin-${node.id}-in-${p.pin}`}
             onClick={() => handlePin(p.pin, 'in')} />
           <circle cx={p.x} cy={p.y} r={PIN_R} fill="#94a3b8" />
         </g>
@@ -71,6 +72,7 @@ export function GateShape({ node, highlight, onPinClick }: GateShapeProps) {
       {outputPins.map(p => (
         <g key={`out-${p.pin}`}>
           <circle cx={p.x} cy={p.y} r={TOUCH_R} fill="transparent" style={{ cursor: 'pointer' }}
+            data-testid={`pin-${node.id}-out-${p.pin}`}
             onClick={() => handlePin(p.pin, 'out')} />
           <circle cx={p.x} cy={p.y} r={PIN_R} fill="#94a3b8" />
         </g>
@@ -88,15 +90,31 @@ type SwitchNodeProps = {
   x: number
   y: number
   highlight?: boolean
+  value?: Bit
+  onToggle?: () => void
   onPinClick?: (pin: { node: string; pin: number }, role: 'in' | 'out') => void
 }
 
-export function SwitchNode({ id, label, x, y, highlight, onPinClick }: SwitchNodeProps) {
+export function SwitchNode({ id, label, x, y, highlight, value, onToggle, onPinClick }: SwitchNodeProps) {
   const strokeColor = highlight ? '#f59e0b' : '#666'
   const outputPt = pinPoint({ id, kind: 'input', label, x, y }, 0, 'out')
+  const on = value === 1
 
   return (
-    <g role="img" aria-label={`switch ${label}`}>
+    <g
+      role="button"
+      aria-label={`switch ${label}`}
+      aria-pressed={on}
+      tabIndex={0}
+      style={{ cursor: 'pointer' }}
+      onClick={onToggle}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onToggle?.()
+        }
+      }}
+    >
       <rect
         x={x}
         y={y}
@@ -104,10 +122,23 @@ export function SwitchNode({ id, label, x, y, highlight, onPinClick }: SwitchNod
         height={NODE_H}
         rx={4}
         ry={4}
-        fill='#334155'
+        fill={on ? '#475569' : '#334155'}
         stroke={strokeColor}
         strokeWidth={highlight ? 3 : 1.5}
       />
+      {/* Current bit, so the switch never relies on colour alone. */}
+      <text
+        x={x + NODE_W / 2}
+        y={y + NODE_H / 2}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#e2e8f0"
+        fontSize={13}
+        fontFamily="monospace"
+        fontWeight={700}
+      >
+        {on ? 1 : 0}
+      </text>
       <text
         x={x + NODE_W + LABEL_OFFSET}
         y={y + NODE_H / 2}
@@ -121,8 +152,18 @@ export function SwitchNode({ id, label, x, y, highlight, onPinClick }: SwitchNod
       </text>
       {/* Output pin */}
       <g>
-        <circle cx={outputPt.x} cy={outputPt.y} r={TOUCH_R} fill="transparent" style={{ cursor: 'pointer' }}
-          onClick={() => onPinClick?.({ node: id, pin: 0 }, 'out')} />
+        <circle
+          cx={outputPt.x}
+          cy={outputPt.y}
+          r={TOUCH_R}
+          fill="transparent"
+          style={{ cursor: 'pointer' }}
+          data-testid={`pin-${id}-out-0`}
+          onClick={event => {
+            event.stopPropagation()
+            onPinClick?.({ node: id, pin: 0 }, 'out')
+          }}
+        />
         <circle cx={outputPt.x} cy={outputPt.y} r={PIN_R} fill="#94a3b8" />
       </g>
     </g>
@@ -147,10 +188,11 @@ export function BulbNode({ id, label, x, y, highlight, lit, onPinClick }: BulbNo
   const inputPt = pinPoint({ id, kind: 'output', label, x, y }, 0, 'in')
 
   return (
-    <g role="img" aria-label={`bulb ${label}`}>
+    <g role="img" aria-label={`bulb ${label}`} data-testid={`bulb-${id}`} data-lit={lit ? 'true' : 'false'}>
       {/* Input pin */}
       <g>
         <circle cx={inputPt.x} cy={inputPt.y} r={TOUCH_R} fill="transparent" style={{ cursor: 'pointer' }}
+          data-testid={`pin-${id}-in-0`}
           onClick={() => onPinClick?.({ node: id, pin: 0 }, 'in')} />
         <circle cx={inputPt.x} cy={inputPt.y} r={PIN_R} fill="#94a3b8" />
       </g>

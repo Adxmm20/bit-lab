@@ -1,0 +1,39 @@
+/*
+ * Design tokens for the lab.
+ *
+ * The board itself is dark slate with amber highlights; the page around it
+ * stays quiet so the circuit is the only thing that draws the eye.
+ * Components should reach for these variables instead of hard-coding hex.
+ */
+:root {
+  /* Surfaces */
+  --lab-bg: #0b1220;
+  --lab-surface: #0f172a;
+  --lab-surface-raised: #1e293b;
+  --lab-line: #334155;
+  --lab-line-strong: #64748b;
+
+  /* Ink */
+  --lab-ink: #e2e8f0;
+  --lab-ink-dim: #94a3b8;
+
+  /* Signal */
+  --lab-accent: #f59e0b;
+  --lab-bulb: #fbbf24;
+  --lab-pass: #22c55e;
+  --lab-fail: #ef4444;
+
+  /* Type */
+  --lab-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --lab-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Space and shape */
+  --lab-space-1: 4px;
+  --lab-space-2: 8px;
+  --lab-space-3: 12px;
+  --lab-space-4: 16px;
+  --lab-space-5: 24px;
+  --lab-space-6: 32px;
+  --lab-radius-sm: 4px;
+  --lab-radius-md: 8px;
+}
