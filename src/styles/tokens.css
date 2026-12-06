@@ -266,3 +266,75 @@
     transform: none;
   }
 }
+
+/*
+ * Edge scrolling. A soft fade sits over the visible board edge the board is
+ * scrolling toward, so the motion reads as intentional rather than the part
+ * sliding on its own. The loop positions the box; this only paints it, and it
+ * is fixed so it never enters layout or scrolls away with the board.
+ */
+.lab-edge-hint {
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.lab-edge-hint[data-active='true'] {
+  opacity: 1;
+}
+
+.lab-edge-fade {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.lab-edge-hint[data-left='true'] [data-edge='left'],
+.lab-edge-hint[data-right='true'] [data-edge='right'],
+.lab-edge-hint[data-top='true'] [data-edge='top'],
+.lab-edge-hint[data-bottom='true'] [data-edge='bottom'] {
+  opacity: 1;
+}
+
+.lab-edge-fade[data-edge='left'] {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  background: linear-gradient(to right, var(--lab-line), transparent);
+}
+
+.lab-edge-fade[data-edge='right'] {
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 56px;
+  background: linear-gradient(to left, var(--lab-line), transparent);
+}
+
+.lab-edge-fade[data-edge='top'] {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 56px;
+  background: linear-gradient(to bottom, var(--lab-line), transparent);
+}
+
+.lab-edge-fade[data-edge='bottom'] {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  background: linear-gradient(to top, var(--lab-line), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* The fade still appears and disappears, just without easing. Scrolling itself
+     is functional, not decorative, so it keeps working. */
+  .lab-edge-hint,
+  .lab-edge-fade {
+    transition: none;
+  }
+}

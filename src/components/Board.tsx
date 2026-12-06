@@ -4,6 +4,8 @@ import type { BoardState, BoardAction } from '../game/board'
 import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError } from '../game/board'
 import { clampToBoardGrid, nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
 import type { Point } from '../game/geometry'
+import { edgeScrollVelocity, findScrollContainer } from '../game/edgeScroll'
+import type { EdgeRect } from '../game/edgeScroll'
 import { gateInputCount } from '../engine/gates'
 import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
@@ -31,8 +33,18 @@ const SNAP_RADIUS = 30
 /** How long an invalid drop shakes (and the red border stays) before settling. */
 const SHAKE_MS = 300
 
+/** How close to the visible board edge a drag starts scrolling the board. */
+const EDGE_SCROLL_THRESHOLD = 60
+/** Fastest edge scroll, in CSS pixels per animation frame. */
+const EDGE_SCROLL_MAX = 14
+
 /** Direct manipulation is for fine pointers only; a phone keeps tap-to-wire. */
 const FINE_POINTER_QUERY = '(pointer: fine)'
+
+/** A gate or chip body: the only things a press may drag. */
+const DRAG_HANDLE = 'g[aria-label^="gate "], g[aria-label^="chip "]'
+/** A pin's hit target, which owns the touch: a tap there wires, never drags. */
+const PIN_TARGET = '[data-testid^="pin-"]'
 
 /**
  * `wireError` speaks in engine terms ("Unknown source node."). Players only
@@ -99,6 +111,67 @@ function overElement(el: HTMLElement | null, clientX: number, clientY: number): 
     clientY >= rect.top &&
     clientY <= rect.bottom
   )
+}
+
+/**
+ * The visible slice of the board: its own box clipped to the window. A phone
+ * board is both wider and taller than the screen, so its box runs off the
+ * viewport; clipping is what makes "the board edge" mean the edge you can see.
+ */
+function visibleBoardBox(board: HTMLElement | null): EdgeRect {
+  const view: EdgeRect = { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }
+  if (!board || typeof board.getBoundingClientRect !== 'function') return view
+  const rect = board.getBoundingClientRect()
+  const box = {
+    left: Math.max(view.left, rect.left),
+    top: Math.max(view.top, rect.top),
+    right: Math.min(view.right, rect.right),
+    bottom: Math.min(view.bottom, rect.bottom),
+  }
+  return box.right <= box.left || box.bottom <= box.top ? view : box
+}
+
+/**
+ * Move one axis by `delta`, starting with the nearest scroller and falling back
+ * to the page. A phone board can be wider than the screen and taller than it at
+ * once: the wrapper scrolls sideways while the page scrolls down, so each axis
+ * has to find the element that can actually take it. Returns the motion that
+ * stuck, which is what the fade should describe.
+ */
+function scrollAxis(
+  container: HTMLElement,
+  page: HTMLElement | null,
+  axis: 'scrollLeft' | 'scrollTop',
+  delta: number,
+): number {
+  if (delta === 0) return 0
+  const before = container[axis]
+  container[axis] = before + delta
+  const moved = container[axis] - before
+  if (moved !== 0 || !page) return moved
+  const pageBefore = page[axis]
+  page[axis] = pageBefore + delta
+  return page[axis] - pageBefore
+}
+
+/**
+ * Paint the directional fade at the visible board edge. It is fixed-positioned
+ * over the scrollport and driven imperatively: the drag loop runs at frame rate,
+ * and this is decoration, so it must not schedule a React render of its own.
+ */
+function paintEdgeHint(hint: HTMLElement | null, box: EdgeRect, dx: number, dy: number) {
+  if (!hint) return
+  const active = dx !== 0 || dy !== 0
+  hint.dataset.active = active ? 'true' : 'false'
+  if (!active) return
+  hint.style.left = `${box.left}px`
+  hint.style.top = `${box.top}px`
+  hint.style.width = `${box.right - box.left}px`
+  hint.style.height = `${box.bottom - box.top}px`
+  hint.dataset.left = dx < 0 ? 'true' : 'false'
+  hint.dataset.right = dx > 0 ? 'true' : 'false'
+  hint.dataset.top = dy < 0 ? 'true' : 'false'
+  hint.dataset.bottom = dy > 0 ? 'true' : 'false'
 }
 
 type BoardProps = {
@@ -259,6 +332,8 @@ export function Board({
   const directManipulation = finePointer && viewport !== 'phone'
 
   const svgRef = useRef<SVGSVGElement | null>(null)
+  /* The board's own box: the ancestor walk for a scroll container starts here. */
+  const boardRef = useRef<HTMLDivElement | null>(null)
   const [hoverPin, setHoverPin] = useState<Pin | null>(null)
   const [cursor, setCursor] = useState<Point | null>(null)
   const [snapPin, setSnapPin] = useState<Pin | null>(null)
@@ -274,6 +349,14 @@ export function Board({
   const [overBin, setOverBin] = useState(false)
   const binOverCallback = useRef(onDragOverBin)
 
+  /* Edge scrolling: the live frame loop, the scroller it drives, and the pointer. */
+  const edgeHintRef = useRef<HTMLDivElement | null>(null)
+  const scrollFrame = useRef<number | null>(null)
+  const scrollContainer = useRef<HTMLElement | null>(null)
+  /* The page scroller takes whichever axis the nearest scroller cannot. */
+  const pageScroller = useRef<HTMLElement | null>(null)
+  const lastPointer = useRef<Point | null>(null)
+
   useEffect(() => {
     binOverCallback.current = onDragOverBin
   }, [onDragOverBin])
@@ -284,6 +367,85 @@ export function Board({
     overBinRef.current = over
     setOverBin(over)
     binOverCallback.current?.(over)
+  }, [])
+
+  /** Cancel the frame loop and hide the hint. Safe to call at any time. */
+  const stopEdgeScroll = useCallback(() => {
+    if (scrollFrame.current !== null) {
+      window.cancelAnimationFrame(scrollFrame.current)
+      scrollFrame.current = null
+    }
+    scrollContainer.current = null
+    pageScroller.current = null
+    lastPointer.current = null
+    paintEdgeHint(edgeHintRef.current, { left: 0, top: 0, right: 0, bottom: 0 }, 0, 0)
+  }, [])
+
+  /**
+   * Run the edge-scroll loop for the life of one drag. Each frame reads the last
+   * pointer position, scrolls the container toward whichever edge the pointer is
+   * near, then recomputes the dragged part from that pointer: scrolling moves
+   * the board under a stationary cursor, so a part left where the last
+   * pointermove put it would drift away from the hand.
+   */
+  const startEdgeScroll = useCallback(() => {
+    if (typeof window.requestAnimationFrame !== 'function') return
+    if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current)
+
+    const tick = () => {
+      scrollFrame.current = null
+      const drag = dragRef.current
+      /* A frame that finds no drag ends here: the loop never outlives the drag. */
+      if (!drag) return
+      scrollFrame.current = window.requestAnimationFrame(tick)
+      if (!drag.moved) return
+
+      const container = scrollContainer.current
+      const pointer = lastPointer.current
+      if (!container || !pointer) return
+
+      const box = visibleBoardBox(boardRef.current)
+      const { vx, vy } = edgeScrollVelocity(pointer, box, EDGE_SCROLL_THRESHOLD, EDGE_SCROLL_MAX)
+
+      const page = pageScroller.current
+      const dx = scrollAxis(container, page, 'scrollLeft', vx)
+      const dy = scrollAxis(container, page, 'scrollTop', vy)
+
+      paintEdgeHint(edgeHintRef.current, box, dx, dy)
+      if (dx === 0 && dy === 0) return
+
+      const point = svgPoint(svgRef.current, pointer.x, pointer.y)
+      if (!point) return
+      if (!drag.grab) drag.grab = { x: point.x - drag.origin.x, y: point.y - drag.origin.y }
+      setLiveDrag({ id: drag.id, x: point.x - drag.grab.x, y: point.y - drag.grab.y })
+    }
+
+    scrollFrame.current = window.requestAnimationFrame(tick)
+  }, [])
+
+  /* No pending frame may survive the board. */
+  useEffect(() => stopEdgeScroll, [stopEdgeScroll])
+
+  /**
+   * Chromium does not honour `touch-action: none` on SVG content, so a finger
+   * that starts on a part is claimed by the board's scroller and the drag dies
+   * with a `pointercancel`. A non-passive `touchstart` on the drag handle stops
+   * that default for the length of the gesture; the board background keeps its
+   * own panning, and pins are excluded so tap-to-wire still clicks.
+   */
+  useEffect(() => {
+    const board = boardRef.current
+    if (!board) return
+
+    const onTouchStart = (event: TouchEvent) => {
+      const target = event.target as Element | null
+      if (!target || typeof target.closest !== 'function') return
+      if (!target.closest(DRAG_HANDLE) || target.closest(PIN_TARGET)) return
+      event.preventDefault()
+    }
+
+    board.addEventListener('touchstart', onTouchStart, { passive: false })
+    return () => board.removeEventListener('touchstart', onTouchStart)
   }, [])
 
   /* Build a lookup from node id → node for wire endpoint resolution. */
@@ -439,8 +601,18 @@ export function Board({
       startClient: { x: event.clientX, y: event.clientY },
       moved: false,
     }
+    /*
+     * Edge motion resolves its scrollers once, at the press: the board is what
+     * moves during the drag, so the ancestor chain cannot change under it.
+     */
+    const primary = findScrollContainer(boardRef.current)
+    const page = typeof document !== 'undefined' ? (document.scrollingElement as HTMLElement | null) : null
+    scrollContainer.current = primary
+    pageScroller.current = page && page !== primary ? page : null
+    lastPointer.current = { x: event.clientX, y: event.clientY }
     setLiveDrag(null)
     setBinOver(false)
+    startEdgeScroll()
   }
 
   /*
@@ -452,6 +624,9 @@ export function Board({
     function onPointerMove(event: PointerEvent) {
       const drag = dragRef.current
       if (!drag || event.pointerId !== drag.pointerId) return
+
+      /* The frame loop reads this; it is the pointer's last known position. */
+      lastPointer.current = { x: event.clientX, y: event.clientY }
 
       if (!drag.moved) {
         const travel = Math.hypot(
@@ -475,10 +650,27 @@ export function Board({
       const drag = dragRef.current
       if (!drag || event.pointerId !== drag.pointerId) return
       dragRef.current = null
+      stopEdgeScroll()
 
       /* Under the threshold this was a click; the click handler selects. */
       if (!drag.moved) {
         setBinOver(false)
+        /*
+         * A touch tap on a drag handle has its synthetic click suppressed by the
+         * non-passive touchstart above, so the tap has to select here instead.
+         */
+        if (event.pointerType === 'touch') {
+          const tapped = state.circuit.nodes.find(n => n.id === drag.id)
+          if (tapped) {
+            if (state.pendingWire) {
+              dispatch({ type: 'CANCEL_WIRE' })
+              setCursor(null)
+              setSnapPin(null)
+            } else {
+              dispatch({ type: 'SELECT_NODE', id: tapped.id })
+            }
+          }
+        }
         return
       }
 
@@ -548,6 +740,16 @@ export function Board({
       const drag = dragRef.current
       if (!drag || event.pointerId !== drag.pointerId) return
       dragRef.current = null
+      stopEdgeScroll()
+      setLiveDrag(null)
+      setBinOver(false)
+    }
+
+    /* A lost window (alt-tab, a system dialog) must not strand the frame loop. */
+    function onWindowBlur() {
+      if (!dragRef.current) return
+      dragRef.current = null
+      stopEdgeScroll()
       setLiveDrag(null)
       setBinOver(false)
     }
@@ -555,12 +757,14 @@ export function Board({
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
+    window.addEventListener('blur', onWindowBlur)
     return () => {
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
+      window.removeEventListener('blur', onWindowBlur)
     }
-  }, [state, dispatch, chips, level, binRef, setBinOver])
+  }, [state, dispatch, chips, level, binRef, setBinOver, stopEdgeScroll])
 
   /* After the shake, the part settles into the free slot the drop found. */
   useEffect(() => {
@@ -625,12 +829,14 @@ export function Board({
 
   return (
     <div
+      ref={boardRef}
       tabIndex={0}
       aria-label="circuit board area"
       data-pulse={pulse ? 'true' : 'false'}
       onKeyDown={handleBoardKey}
       onClick={handleBoardClick}
       style={{
+        position: 'relative',
         background: 'var(--lab-board)',
         borderRadius: 8,
         overflow: 'hidden',
@@ -789,6 +995,17 @@ export function Board({
             )
           })}
       </svg>
+
+      {/*
+        Edge-scroll hint. Positioned over the scrollport from the drag loop, so
+        it never enters layout and never renders on its own.
+      */}
+      <div ref={edgeHintRef} className="lab-edge-hint" aria-hidden="true" data-active="false">
+        <span className="lab-edge-fade" data-edge="left" />
+        <span className="lab-edge-fade" data-edge="right" />
+        <span className="lab-edge-fade" data-edge="top" />
+        <span className="lab-edge-fade" data-edge="bottom" />
+      </div>
     </div>
   )
 }
