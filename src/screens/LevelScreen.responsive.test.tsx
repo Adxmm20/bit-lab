@@ -83,3 +83,29 @@ describe('LevelScreen phone layout', () => {
     expect(screen.getByTestId('palette')).toHaveAttribute('data-orientation', 'row')
   })
 })
+
+describe('LevelScreen phone palette sheet', () => {
+  it('reserves the palette’s height under the scrolling content', () => {
+    setViewport('phone')
+    render(<LevelScreen level={l2} onSolved={vi.fn()} />)
+
+    // The sheet is 63px tall in Chromium; 72px is that plus a little air.
+    expect(screen.getByRole('main').style.paddingBottom).toBe('72px')
+  })
+
+  it('does not reserve the sheet’s height on desktop, where the palette is a rail', () => {
+    setViewport('desktop')
+    render(<LevelScreen level={l2} onSolved={vi.fn()} />)
+
+    expect(screen.getByRole('main').style.paddingBottom).toBe('var(--lab-space-5)')
+  })
+
+  it('keeps the sheet in the board’s lane so it cannot float over the results', () => {
+    setViewport('phone')
+    render(<LevelScreen level={l2} onSolved={vi.fn()} />)
+
+    const lane = screen.getByTestId('board-lane')
+    expect(lane).toContainElement(screen.getByLabelText('circuit board area'))
+    expect(lane).toContainElement(screen.getByTestId('palette-sheet'))
+  })
+})

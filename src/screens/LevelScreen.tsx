@@ -52,6 +52,14 @@ const NO_HIGHLIGHT: Set<NodeId> = new Set()
 const SOLVE_PULSE_MS = 220
 
 /**
+ * Room kept clear at the bottom of the phone layout for the palette sheet: the
+ * sheet's measured height (63px) plus air. The sheet itself is scoped to the
+ * board's lane, so this is the page's own breathing room — the last block ends
+ * with a clear strip beneath it instead of running into the viewport edge.
+ */
+const PALETTE_RESERVE = 72
+
+/**
  * Every level's reference circuit, built once. Chips are the same for every
  * screen, so evaluation, wiring and rendering all share one immutable map.
  */
@@ -440,8 +448,32 @@ export function LevelScreen({
     />
   )
 
+  /*
+   * The phone sheet. It sticks to the bottom of the viewport for as long as the
+   * board is on screen — and no longer, because it lives inside the board's
+   * lane. Once the player scrolls to the results the sheet has scrolled away
+   * with the board, so it can never float over the Solved panel or the table.
+   */
+  const phoneSheet = (
+    <div
+      data-testid="palette-sheet"
+      style={{
+        position: 'sticky',
+        bottom: 0,
+        zIndex: 10,
+        background: 'var(--lab-surface-raised)',
+        border: '1px solid var(--lab-line)',
+        borderRadius: 'var(--lab-radius-md)',
+        overflowX: 'auto',
+        boxShadow: '0 -6px 18px -12px rgba(60, 50, 30, 0.45)',
+      }}
+    >
+      {palette}
+    </div>
+  )
+
   const boardBlock = (
-    <div style={{ position: 'relative', minWidth: 0 }}>
+    <div data-testid="board-lane" style={{ position: 'relative', minWidth: 0 }}>
       <div
         style={{
           overflowX: phone ? 'auto' : 'visible',
@@ -497,6 +529,8 @@ export function LevelScreen({
           {CYCLE_COPY}
         </p>
       ) : null}
+
+      {phone ? phoneSheet : null}
     </div>
   )
 
@@ -580,30 +614,15 @@ export function LevelScreen({
     </aside>
   )
 
-  const paletteBlock = phone ? (
-    <div
-      style={{
-        position: 'sticky',
-        bottom: 0,
-        zIndex: 10,
-        background: 'var(--lab-surface-raised)',
-        border: '1px solid var(--lab-line)',
-        borderRadius: 'var(--lab-radius-md)',
-        overflowX: 'auto',
-        boxShadow: '0 -6px 18px -12px rgba(60, 50, 30, 0.45)',
-      }}
-    >
-      {palette}
-    </div>
-  ) : (
-    palette
-  )
+  /* Desktop and tablet keep the palette in its own block; on a phone it is the
+     board's sheet and is rendered inside `boardBlock`. */
+  const paletteBlock = palette
 
   /* DOM order is visual order, so Tab follows the layout the player sees. */
   const blocks = desktop
     ? [paletteBlock, boardBlock, specBlock]
     : phone
-      ? [boardBlock, specBlock, paletteBlock]
+      ? [boardBlock, specBlock]
       : [boardBlock, paletteBlock, specBlock]
 
   return (
@@ -617,7 +636,7 @@ export function LevelScreen({
         maxWidth: desktop ? 1280 : 960,
         margin: '0 auto',
         padding: phone ? 'var(--lab-space-3)' : 'var(--lab-space-5)',
-        paddingBottom: phone ? 96 : 'var(--lab-space-5)',
+        paddingBottom: phone ? PALETTE_RESERVE : 'var(--lab-space-5)',
         textAlign: 'left',
         color: 'var(--lab-ink)',
         fontFamily: 'var(--lab-font-sans)',

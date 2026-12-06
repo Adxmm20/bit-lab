@@ -142,6 +142,20 @@
   filter: drop-shadow(0 0 7px var(--lab-bulb-glow));
 }
 
+/*
+ * A seven-segment bar. Lit bars carry the same warm halo as a bulb; unlit bars
+ * stay dim so the display still reads as a display when it is off.
+ */
+.lab-segment {
+  transition:
+    fill 160ms ease,
+    filter 160ms ease;
+}
+
+.lab-segment[data-lit='true'] {
+  filter: drop-shadow(0 0 6px var(--lab-bulb-glow));
+}
+
 /* A switch that is on reads as a warm, lit toggle. */
 .lab-switch-on {
   filter: drop-shadow(0 0 5px var(--lab-bulb-glow));
@@ -196,6 +210,11 @@
   }
 
   .lab-dim {
+    transition: none;
+  }
+
+  /* A bar changes colour at once: no fade, no glow transition. */
+  .lab-segment {
     transition: none;
   }
 
