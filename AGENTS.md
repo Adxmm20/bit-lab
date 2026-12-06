@@ -102,8 +102,8 @@ This project was built task-by-task with a strict loop. Follow it — it caught 
 1. **Branch per change.** `feat/…`, `fix/…`, `docs/…`, `chore/…`. Never commit to `main`.
 2. **PR into `main`, squash-merged.** Vercel builds a preview per PR.
    `gh` lives at `C:\Program Files\GitHub CLI` — prepend it to `PATH` in every shell.
-   After a build is verified, **push the branch and open the PR** — never leave verified
-   work sitting only on disk. Local-only is not a finished state.
+   After a build is verified, **push the branch and open the PR**, then **squash-merge it**
+   once its checks pass — never leave verified work sitting only on disk or only in review.
 3. **TDD.** Write the failing test, watch it fail, implement, watch it pass. Capture the
    RED and GREEN output in the report.
 4. **Review the diff before merging.** A fresh reviewer, given the brief, the report and
