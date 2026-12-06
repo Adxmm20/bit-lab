@@ -7,7 +7,11 @@ import type { BoardState } from '../game/board'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
 import { l8 } from '../game/levels/08-four-bit-adder'
+import { l9 } from '../game/levels/09-show-the-answer'
 import type { Level } from '../game/levels/types'
+import { SEGMENT_IDS } from './SevenSegment'
+import type { SegmentId } from './SevenSegment'
+import type { Bit } from '../engine/types'
 
 const emptyBoard: BoardState = {
   circuit: { nodes: [], wires: [] },
@@ -90,6 +94,70 @@ describe('Board', () => {
     expect(screen.getByLabelText('gate AND')).toHaveAttribute('data-dimmed', 'false')
     expect(screen.getByLabelText('gate NOT')).toHaveAttribute('data-dimmed', 'true')
     expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-dimmed', 'false')
+  })
+})
+
+describe('Seven-segment display', () => {
+  const allOff: Record<SegmentId, Bit> = { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0 }
+
+  function litBars(): SegmentId[] {
+    return SEGMENT_IDS.filter(
+      id => screen.getByTestId(`segment-${id}`).getAttribute('data-lit') === 'true',
+    )
+  }
+
+  it('draws the display on a level that declares one', () => {
+    render(<Board state={emptyBoard} dispatch={vi.fn()} level={l9} highlight={new Set()} />)
+    expect(screen.getByTestId('seven-segment')).toBeInTheDocument()
+  })
+
+  it('draws no display on a level that does not declare one', () => {
+    render(<Board state={emptyBoard} dispatch={vi.fn()} level={l2} highlight={new Set()} />)
+    expect(screen.queryByTestId('seven-segment')).not.toBeInTheDocument()
+  })
+
+  it('shows the live output values, and changes when they do', () => {
+    const { rerender } = render(
+      <Board
+        state={emptyBoard}
+        dispatch={vi.fn()}
+        level={l9}
+        highlight={new Set()}
+        values={{ ...allOff, b: 1, c: 1 }}
+      />,
+    )
+    expect(litBars()).toEqual(['b', 'c'])
+
+    // The same board, one row later: the display is a read-out, not a latch.
+    rerender(
+      <Board
+        state={emptyBoard}
+        dispatch={vi.fn()}
+        level={l9}
+        highlight={new Set()}
+        values={{ ...allOff, a: 1, b: 1, c: 1 }}
+      />,
+    )
+    expect(litBars()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('treats an output with no value yet as off', () => {
+    render(<Board state={emptyBoard} dispatch={vi.fn()} level={l9} highlight={new Set()} />)
+    expect(litBars()).toEqual([])
+  })
+
+  it('sits to the right of the output bulbs', () => {
+    render(<Board state={emptyBoard} dispatch={vi.fn()} level={l9} highlight={new Set()} />)
+
+    const bulb = screen.getByTestId('bulb-shape-out:a')
+    const bulbRight = Number(bulb.getAttribute('cx')) + Number(bulb.getAttribute('r'))
+    const displayX = Number(
+      /translate\(\s*(-?[\d.]+)/.exec(
+        screen.getByTestId('seven-segment').getAttribute('transform') ?? '',
+      )?.[1],
+    )
+
+    expect(displayX).toBeGreaterThan(bulbRight)
   })
 })
 

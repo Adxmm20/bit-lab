@@ -61,5 +61,6 @@ export const l9: Level = {
     body: 'This is an encoder — it turns a number into a pattern of signals a human can read. Encoders and decoders sit between computers and people everywhere.',
   },
   board: { w: 1280, h: 760 },
+  display: 'seven-segment',
   reference: buildSop(spec),
 };

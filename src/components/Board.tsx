@@ -13,6 +13,8 @@ import { getLevel } from '../game/levels'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
 import type { IOLabelSide, PinState } from './GateShape'
 import { ChipShape } from './ChipShape'
+import { SevenSegment, SEGMENT_IDS, SEVEN_SEGMENT_H, SEVEN_SEGMENT_W } from './SevenSegment'
+import type { SegmentValues } from './SevenSegment'
 import { WirePath } from './WirePath'
 import { useViewport } from '../hooks/useViewport'
 
@@ -25,6 +27,9 @@ const MAX_IO_H = 56
 const LABEL_ROOM = 20
 /** Room kept to the right of a bulb column whose names sit beside it. */
 const LABEL_GUTTER = 56
+
+/** Air between the output bulbs and a display drawn beside them. */
+const DISPLAY_GAP = 28
 
 /** How far the pointer may travel before a press becomes a drag, not a click. */
 const DRAG_THRESHOLD = 4
@@ -323,9 +328,21 @@ export function Board({
   const sx = -PADDING
   const sy = -PADDING
   const needsRightGutter = outputs.some(out => out.labelSide === 'right')
-  const sw = level.board.w + 2 * PADDING + (needsRightGutter ? LABEL_GUTTER : 0)
+  /* A display needs its own column beside the bulbs: gap, bars, then edge air. */
+  const hasDisplay = level.display === 'seven-segment'
+  const displaySlot = hasDisplay ? DISPLAY_GAP + SEVEN_SEGMENT_W + PADDING : 0
+  const sw = level.board.w + 2 * PADDING + (needsRightGutter ? LABEL_GUTTER : 0) + displaySlot
   const sh = level.board.h + 2 * PADDING
   const spotlightOn = highlight.size > 0
+
+  /*
+   * The display is a read-out of the level's outputs, not of the circuit's
+   * intent: a missing output is off, and a wrong circuit shows a wrong digit.
+   */
+  const segments: SegmentValues = { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0, g: 0 }
+  for (const label of SEGMENT_IDS) segments[label] = values?.[label] === 1 ? 1 : 0
+  const displayDimmed =
+    spotlightOn && !SEGMENT_IDS.some(label => highlight.has(`out:${label}`))
 
   const viewport = useViewport()
   const finePointer = useFinePointer()
@@ -841,7 +858,7 @@ export function Board({
         borderRadius: 8,
         overflow: 'hidden',
         border: '1px solid var(--lab-line)',
-        minWidth,
+        minWidth: minWidth === undefined ? undefined : minWidth + displaySlot,
       }}
     >
       <svg
@@ -935,6 +952,16 @@ export function Board({
             onPinHover={directManipulation ? handlePinHover : undefined}
           />
         ))}
+
+        {/* The level's read-out, fed by the same live values as the bulbs. */}
+        {hasDisplay ? (
+          <SevenSegment
+            segments={segments}
+            x={level.board.w + PADDING + DISPLAY_GAP}
+            y={(level.board.h - SEVEN_SEGMENT_H) / 2}
+            dimmed={displayDimmed}
+          />
+        ) : null}
 
         {/* Circuit nodes (gates and chips) */}
         {state.circuit.nodes
