@@ -9,6 +9,7 @@ import { evaluateCircuit } from '../engine/evaluate'
 import { resultFor } from '../game/scoring'
 import type { LevelResult } from '../game/scoring'
 import { loadProgress, mergeResult, saveProgress } from '../game/progress'
+import { nextLevel } from '../game/navigation'
 import { Board, specNodes } from '../components/Board'
 import { Palette } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
@@ -18,8 +19,12 @@ import { StarRating } from '../components/StarRating'
 
 type LevelScreenProps = {
   level: Level
-  /** Navigation is supplied by the shell; Task 11 adds the level map. */
-  onNext?: () => void
+  /** The level after this one is computed here; the shell decides where to go. */
+  onNext?: (next: Level | undefined) => void
+  /** Leave the level for the level map. */
+  onBack?: () => void
+  /** A solved run, so the shell can merge it into saved progress. */
+  onSolved?: (result: LevelResult) => void
   /** Injected so tests and the app can share the same progress file safely. */
   storage?: Storage
   hintUsed?: boolean
@@ -100,7 +105,7 @@ function interactiveReducer(state: BoardState, action: BoardAction): BoardState 
  * Run is lazy — mounting evaluates nothing, and a result only ever describes
  * the exact circuit snapshot it was computed from.
  */
-export function LevelScreen({ level, onNext, storage, hintUsed = false }: LevelScreenProps) {
+export function LevelScreen({ level, onNext, onBack, onSolved, storage, hintUsed = false }: LevelScreenProps) {
   const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(() => zeroInputs(level))
   const [touched, setTouched] = useState(false)
@@ -182,6 +187,7 @@ export function LevelScreen({ level, onNext, storage, hintUsed = false }: LevelS
 
     const levelResult = resultFor(level, circuit, nextResult, hintUsed)
     if (storage) saveProgress(storage, mergeResult(loadProgress(storage), levelResult))
+    onSolved?.(levelResult)
 
     /* One short pulse along the wires, then the concept card. */
     setPulse(true)
@@ -205,6 +211,7 @@ export function LevelScreen({ level, onNext, storage, hintUsed = false }: LevelS
 
   const passed = result ? result.rows.filter(row => row.pass).length : 0
   const total = result ? result.rows.length : 0
+  const next = nextLevel(level.id)
 
   return (
     <main
@@ -241,6 +248,11 @@ export function LevelScreen({ level, onNext, storage, hintUsed = false }: LevelS
           aria-label="Level controls"
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--lab-space-2)' }}
         >
+          {onBack ? (
+            <button type="button" onClick={onBack} style={secondaryButton}>
+              All levels
+            </button>
+          ) : null}
           {result ? <CaseTicker passed={passed} total={total} /> : null}
           <button type="button" onClick={runCircuit} style={primaryButton}>
             Run
@@ -334,8 +346,8 @@ export function LevelScreen({ level, onNext, storage, hintUsed = false }: LevelS
             <button type="button" onClick={() => setSolved(null)} style={secondaryButton}>
               Close
             </button>
-            <button type="button" onClick={() => onNext?.()} style={primaryButton}>
-              Next
+            <button type="button" onClick={() => onNext?.(next)} style={primaryButton}>
+              {next ? 'Next' : 'Back to map'}
             </button>
           </div>
         </section>

@@ -353,4 +353,62 @@ describe('LevelScreen', () => {
       levels: { 'light-it-up': { stars: 3, bestGates: 0 } },
     })
   })
+
+  it('reports a solved run so the shell can save it', async () => {
+    const user = userEvent.setup()
+    const onSolved = vi.fn()
+    render(<LevelScreen level={l1} onSolved={onSolved} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    await screen.findByLabelText('Level solved')
+
+    expect(onSolved).toHaveBeenCalledWith(
+      expect.objectContaining({ levelId: 'light-it-up', solved: true, stars: 3 }),
+    )
+  })
+
+  it('hands the next level to the shell', async () => {
+    const user = userEvent.setup()
+    const onNext = vi.fn()
+    render(<LevelScreen level={l1} onNext={onNext} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    const panel = await screen.findByLabelText('Level solved')
+
+    await user.click(within(panel).getByRole('button', { name: /next/i }))
+
+    expect(onNext).toHaveBeenCalledWith(l2)
+  })
+
+  it('leaves the level for the level map', async () => {
+    const user = userEvent.setup()
+    const onBack = vi.fn()
+    render(<LevelScreen level={l2} onBack={onBack} />)
+
+    await user.click(screen.getByRole('button', { name: /all levels/i }))
+
+    expect(onBack).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers the map instead of Next after the final level', async () => {
+    const user = userEvent.setup()
+    const onNext = vi.fn()
+    render(<LevelScreen level={l3} onNext={onNext} />)
+
+    await user.click(screen.getByTestId('palette-AND'))
+    await user.click(screen.getByTestId('pin-in:A-out-0'))
+    await user.click(screen.getByTestId('pin-g1-in-0'))
+    await user.click(screen.getByTestId('pin-in:B-out-0'))
+    await user.click(screen.getByTestId('pin-g1-in-1'))
+    await user.click(screen.getByTestId('pin-g1-out-0'))
+    await user.click(screen.getByTestId('pin-out:Y-in-0'))
+    await user.click(screen.getByRole('button', { name: /run/i }))
+
+    const panel = await screen.findByLabelText('Level solved')
+    await user.click(within(panel).getByRole('button', { name: /back to map/i }))
+
+    expect(onNext).toHaveBeenCalledWith(undefined)
+  })
 })
