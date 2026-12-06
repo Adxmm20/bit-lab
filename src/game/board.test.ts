@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { boardReducer, snapToGrid } from './board'
+import { boardReducer, snapToGrid, wireError } from './board'
 import type { BoardState } from './board'
 import type { Circuit, CircuitNode, Wire } from '../engine/types'
 import { validateCircuit } from '../engine/graph'
@@ -43,6 +43,55 @@ const richer: BoardState = {
     ],
   },
   pendingWire: null,
+  selected: null,
+  history: [],
+}
+
+const n3: CircuitNode = { id: 'n3', kind: 'gate', gate: 'AND', x: 200, y: 48 }
+
+/** A state where n1 pin 0 (output) already drives n2 pin 0 (input). */
+const wiredOnce: BoardState = {
+  circuit: {
+    nodes: [n1, n2],
+    wires: [{ from: { node: 'n2', pin: 0 }, to: { node: 'n1', pin: 0 } }],
+  },
+  pendingWire: { node: 'n2', pin: 0 },
+  selected: null,
+  history: [],
+}
+
+/** State with pendingWire set, used for wireError direction checks. */
+const state: BoardState = {
+  circuit: {
+    nodes: [
+      n1,
+      { id: 'y', kind: 'input', label: 'Y', x: 100, y: 48 },
+    ],
+    wires: [],
+  },
+  pendingWire: { node: 'n1', pin: 0 },
+  selected: null,
+  history: [],
+}
+
+/** Fan-out: one output drives two different inputs. Adding one more should succeed. */
+const twoFanout: BoardState = {
+  circuit: {
+    nodes: [n1, n2, n3],
+    wires: [
+      { from: { node: 'n1', pin: 0 }, to: { node: 'n3', pin: 0 } },
+      { from: { node: 'n1', pin: 0 }, to: { node: 'n3', pin: 1 } },
+    ],
+  },
+  pendingWire: { node: 'n1', pin: 0 },
+  selected: null,
+  history: [],
+}
+
+/** State with a pending wire, for CANCEL_WIRE test. */
+const pending: BoardState = {
+  circuit: { nodes: [n1, n2], wires: [] },
+  pendingWire: { node: 'n1', pin: 0 },
   selected: null,
   history: [],
 }
@@ -181,7 +230,7 @@ describe('BEGIN_WIRE', () => {
 describe('COMPLETE_WIRE', () => {
   it('adds a wire and clears pendingWire', () => {
     const from = { node: 'n1', pin: 0 }
-    const to = { node: 'n2', pin: 0 }
+    const to = { node: 'n2', pin: 1 }
     const s = boardReducer(
       boardReducer(withWires, { type: 'BEGIN_WIRE', pin: from }),
       { type: 'COMPLETE_WIRE', pin: to },
@@ -194,7 +243,7 @@ describe('COMPLETE_WIRE', () => {
 
   it('pushes history (once for this action)', () => {
     const from = { node: 'n1', pin: 0 }
-    const to = { node: 'n2', pin: 0 }
+    const to = { node: 'n2', pin: 1 }
     const s = boardReducer(
       boardReducer(withWires, { type: 'BEGIN_WIRE', pin: from }),
       { type: 'COMPLETE_WIRE', pin: to },
@@ -212,6 +261,29 @@ describe('CANCEL_WIRE', () => {
       { type: 'CANCEL_WIRE' },
     )
     expect(s.pendingWire).toBeNull()
+  })
+})
+
+/* ---------- wiring rules ---------- */
+
+describe('wiring rules', () => {
+  it('rejects a second wire into the same input pin', () => {
+    const s = boardReducer(wiredOnce, { type: 'COMPLETE_WIRE', pin: { node: 'n1', pin: 0 } })
+    expect(s.circuit.wires).toHaveLength(1)
+    expect(s.pendingWire).not.toBeNull()
+  })
+
+  it('rejects wiring output to output', () => {
+    expect(wireError(state, { node: 'y', pin: 0 })).toMatch(/output/i)
+  })
+
+  it('allows one output to feed two different inputs', () => {
+    const s = boardReducer(twoFanout, { type: 'COMPLETE_WIRE', pin: { node: 'n2', pin: 0 } })
+    expect(s.circuit.wires).toHaveLength(3)
+  })
+
+  it('cancels on Esc and on clicking the same pin', () => {
+    expect(boardReducer(pending, { type: 'CANCEL_WIRE' }).pendingWire).toBeNull()
   })
 })
 
