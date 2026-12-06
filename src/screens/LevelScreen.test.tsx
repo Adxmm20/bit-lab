@@ -121,11 +121,18 @@ describe('LevelScreen', () => {
   it('shows the live table on mount, before anything is wired', () => {
     render(<LevelScreen level={l3} />)
     expect(screen.getByRole('table')).toBeInTheDocument()
-    expect(screen.getByText('3/4 cases')).toBeInTheDocument()
+    // No output is driven, so no row has earned a tick yet.
+    expect(screen.getByText('0/4 cases')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('waiting for a wire')).toHaveLength(l3.spec.rows.length)
   })
 
-  it('counts passing cases in the ticker without a Run', () => {
+  it('counts only judged cases in the ticker without a Run', async () => {
+    const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
+    expect(screen.getByText('0/4 cases')).toBeInTheDocument()
+
+    // A straight to the bulb: the bulb is wired, but it does not AND.
+    await buildDirectWire(user)
     expect(screen.getByText('3/4 cases')).toBeInTheDocument()
   })
 
@@ -142,13 +149,15 @@ describe('LevelScreen', () => {
   it('updates the table live as the board changes, without a Run', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
-    expect(screen.getByText('3/4 cases')).toBeInTheDocument()
+    expect(screen.getByText('0/4 cases')).toBeInTheDocument()
 
     await buildReference(user, l3)
     expect(screen.getByText('4/4 cases')).toBeInTheDocument()
 
+    // Undo removes the wire into Y, so the output is unresolved again and no
+    // row may keep a tick from the previous, fully wired board.
     await user.click(screen.getByRole('button', { name: /undo/i }))
-    expect(screen.getByText('3/4 cases')).toBeInTheDocument()
+    expect(screen.getByText('0/4 cases')).toBeInTheDocument()
   })
 
   it('keeps the live table on screen while a switch is flipped', async () => {
@@ -215,9 +224,10 @@ describe('LevelScreen', () => {
     await user.click(screen.getByRole('button', { name: /reset/i }))
 
     expect(screen.queryByLabelText('gate NOT')).not.toBeInTheDocument()
-    // The table stays; its only output is unwired again, so every row is X.
+    // The table stays; its only output is unwired again, so the output column
+    // and Result are both X on every row.
     expect(screen.getByRole('table')).toBeInTheDocument()
-    expect(screen.getAllByText('X')).toHaveLength(l2.spec.rows.length)
+    expect(screen.getAllByText('X')).toHaveLength(l2.spec.rows.length * 2)
     expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
   })
 
@@ -235,8 +245,8 @@ describe('LevelScreen', () => {
     await user.click(screen.getByTestId('pin-g1-in-0'))
 
     expect(screen.getByRole('alert')).toHaveTextContent(/loop/i)
-    // Outputs read 0, so only the row expecting 0 passes.
-    expect(screen.getByText('1/2 cases')).toBeInTheDocument()
+    // The loop leaves Y unwired, so no row is judged and the ticker stays 0/2.
+    expect(screen.getByText('0/2 cases')).toBeInTheDocument()
   })
 
   it('explains a loop in plain English instead of engine jargon', async () => {

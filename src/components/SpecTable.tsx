@@ -25,15 +25,18 @@ function isResolved(label: string, resolved?: Record<string, boolean>): boolean 
 type RowStatus = 'pass' | 'fail' | 'open'
 
 /**
- * Judge only the columns that have a wire. An unwired output reads 0 in the
- * simulator, so counting it would make an unbuilt column look like a failure —
- * exactly the confusion `X` exists to prevent. No wired output means the row
- * is not judged at all.
+ * A row is judged only once every output has a wire. An unwired output reads 0
+ * in the simulator, so judging the others early would tick a row the ticker
+ * still counts as failing. `open` is the single answer until the board is
+ * complete; the ticker counts exactly the `pass` rows.
  */
-function rowStatus(row: SpecRow, outputs: string[], resolved?: Record<string, boolean>): RowStatus {
-  const judged = outputs.map((_, i) => i).filter(i => isResolved(outputs[i], resolved))
-  if (judged.length === 0) return 'open'
-  return judged.every(i => (row.actual[i] ?? 0) === (row.out[i] ?? 0)) ? 'pass' : 'fail'
+function rowStatus(
+  row: SpecRow,
+  outputs: string[],
+  resolved?: Record<string, boolean>,
+): RowStatus {
+  if (outputs.length === 0 || outputs.some(label => !isResolved(label, resolved))) return 'open'
+  return outputs.every((_, i) => (row.actual[i] ?? 0) === (row.out[i] ?? 0)) ? 'pass' : 'fail'
 }
 
 /**
@@ -79,8 +82,20 @@ function OutputCell({
   index: number
   resolved?: Record<string, boolean>
 }) {
-  if (isResolved(label, resolved)) return <>{row.actual[index] ?? 0}</>
-  return <span aria-label={`${label} has no wire`}>X</span>
+  if (!isResolved(label, resolved)) {
+    return <span aria-label={`${label} has no wire`}>X</span>
+  }
+
+  const actual = row.actual[index] ?? 0
+  const expected = row.out[index] ?? 0
+  if (actual !== expected) {
+    return (
+      <span aria-label={`${label} is wrong`}>
+        <span style={{ color: 'var(--lab-fail)' }}>✕</span> {actual}
+      </span>
+    )
+  }
+  return <>{actual}</>
 }
 
 /** The pass/fail cell, shared by the full table and the phone pager. */
@@ -98,7 +113,7 @@ function ResultCell({
   if (status === 'open') {
     return (
       <span aria-label="waiting for a wire" style={{ color: 'var(--lab-ink-dim)' }}>
-        —
+        X
       </span>
     )
   }
