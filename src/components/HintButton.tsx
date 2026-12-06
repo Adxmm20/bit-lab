@@ -1,7 +1,6 @@
 import type { Level } from '../game/levels/types'
-
-/** How many hints have been revealed so far. 0 means none. */
-export type HintTier = 0 | 1 | 2 | 3
+import { hintCopy } from './hintCopy'
+import type { HintTier } from './hintCopy'
 
 type HintButtonProps = {
   tier: HintTier
@@ -10,33 +9,9 @@ type HintButtonProps = {
   failing?: string[]
   /** False after Run or a dismiss: the tier is remembered but its copy is hidden. */
   open?: boolean
+  /** The level screen keeps the button in the control row and the copy elsewhere. */
+  showCopy?: boolean
   onRequest: () => void
-}
-
-/** "bulb Y", "bulbs S and C", "bulbs A, B and C" — never a graph term. */
-function bulbList(labels: string[]): string {
-  if (labels.length === 1) return `bulb ${labels[0]}`
-  if (labels.length === 2) return `bulbs ${labels[0]} and ${labels[1]}`
-  return `bulbs ${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
-}
-
-function hintCopy(tier: HintTier, level: Level, failing: string[]): string | null {
-  switch (tier) {
-    case 0:
-      return null
-    case 1:
-      return level.hint
-    case 2:
-      if (failing.length === 0) {
-        return 'Every bulb already matches the truth table. Press Run to claim it.'
-      }
-      return `Follow the glow. Every wire, gate and chip feeding ${bulbList(failing)} is lit up — check what reaches ${
-        failing.length === 1 ? 'it' : 'them'
-      }.`
-    case 3:
-      if (level.par === 0) return 'No gates needed — a single wire is enough.'
-      return `This can be done with ${level.par} ${level.par === 1 ? 'gate' : 'gates'}.`
-  }
 }
 
 /**
@@ -44,9 +19,16 @@ function hintCopy(tier: HintTier, level: Level, failing: string[]): string | nul
  * copy for the tier currently on screen. Hints are free, so the button never
  * asks for anything and never blocks Run.
  */
-export function HintButton({ tier, level, failing = [], open = true, onRequest }: HintButtonProps) {
+export function HintButton({
+  tier,
+  level,
+  failing = [],
+  open = true,
+  showCopy = true,
+  onRequest,
+}: HintButtonProps) {
   const exhausted = tier === 3
-  const copy = open ? hintCopy(tier, level, failing) : null
+  const copy = showCopy && open ? hintCopy(tier, level, failing) : null
 
   return (
     <div

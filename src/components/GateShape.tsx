@@ -9,7 +9,17 @@ export const TOUCH_R = 22
 /** How far an input pin's hit band reaches out from the gate's left edge. */
 export const HIT_OUT = PIN_REACH
 
-const LABEL_OFFSET = 4
+/**
+ * Space between an I/O shape and its name. The name always lives outside the
+ * shape: above a switch, below a bulb, or to the side when a dense column
+ * leaves no vertical room.
+ */
+const LABEL_GAP = 10
+/** Baseline offset for a switch name sitting above its body. */
+const LABEL_ABOVE = 8
+
+/** The four places an I/O label may sit relative to its shape. */
+export type IOLabelSide = 'above' | 'below' | 'left' | 'right'
 
 export type PinHandler = (pin: Pin, role: 'in' | 'out') => void
 
@@ -81,7 +91,7 @@ export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }:
         cx={x}
         cy={y}
         r={PIN_R}
-        fill="#94a3b8"
+        fill="var(--lab-ink-dim)"
         style={{ cursor: 'pointer' }}
         data-testid={`pin-dot-${node}-${role}-${pin}`}
         onClick={stopAndActivate}
@@ -103,8 +113,8 @@ type GateShapeProps = {
 export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinClick }: GateShapeProps) {
   const inputCount = gateInputCount(node.gate)
   const h = inputCount === 1 ? GATE_H_SINGLE : GATE_H_DOUBLE
-  const strokeColor = selected || highlight ? '#f59e0b' : '#666'
-  const strokeWidth = selected || highlight ? 3 : 1.5
+  const strokeColor = selected || highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
+  const strokeWidth = selected || highlight ? 2.5 : 1
 
   const inputPins = Array.from({ length: inputCount }, (_, i) => {
     const pt = pinPoint(node, i, 'in')
@@ -124,11 +134,12 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
+          event.stopPropagation()
           onSelect?.(node.id)
         }
       }}
     >
-      {/* Gate body */}
+      {/* Gate body: a white part with a soft shadow. */}
       <rect
         x={node.x}
         y={node.y}
@@ -136,9 +147,10 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
         height={h}
         rx={8}
         ry={8}
-        fill="#1e293b"
+        fill="var(--lab-surface)"
         stroke={strokeColor}
         strokeWidth={strokeWidth}
+        className="lab-part"
       />
       {/* Label */}
       <text
@@ -146,7 +158,7 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
         y={node.y + h / 2}
         textAnchor="middle"
         dominantBaseline="central"
-        fill="#e2e8f0"
+        fill="var(--lab-ink)"
         fontSize={14}
         fontFamily="monospace"
         fontWeight={700}
@@ -193,12 +205,18 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
 
 /**
  * Render an input node as a switch. The output pin is on the right edge.
+ *
+ * The bit lives inside the body; the name sits outside it, above the switch
+ * when the column has room and to its left when it does not.
  */
 type SwitchNodeProps = {
   id: string
   label: string
   x: number
   y: number
+  /** Drawn body height; the logical pin stays on the body's centre line. */
+  height?: number
+  labelSide?: IOLabelSide
   highlight?: boolean
   /** Outside the hint spotlight: fade it without moving it. */
   dimmed?: boolean
@@ -207,10 +225,28 @@ type SwitchNodeProps = {
   onPinClick?: PinHandler
 }
 
-export function SwitchNode({ id, label, x, y, highlight, dimmed, value, onToggle, onPinClick }: SwitchNodeProps) {
-  const strokeColor = highlight ? '#f59e0b' : '#666'
+export function SwitchNode({
+  id,
+  label,
+  x,
+  y,
+  height = NODE_H,
+  labelSide = 'above',
+  highlight,
+  dimmed,
+  value,
+  onToggle,
+  onPinClick,
+}: SwitchNodeProps) {
+  const strokeColor = highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
   const outputPt = pinPoint({ id, kind: 'input', label, x, y }, 0, 'out')
   const on = value === 1
+  const bodyH = Math.max(NODE_H, height)
+  const centerY = y + NODE_H / 2
+  const bodyY = centerY - bodyH / 2
+  const above = labelSide === 'above'
+  const labelX = above ? x + NODE_W / 2 : x - LABEL_GAP
+  const labelY = above ? bodyY - LABEL_ABOVE : centerY
 
   return (
     <g
@@ -225,41 +261,57 @@ export function SwitchNode({ id, label, x, y, highlight, dimmed, value, onToggle
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
+          event.stopPropagation()
           onToggle?.()
         }
       }}
     >
+      {/* A 44px touch target behind the visible body. */}
       <rect
         x={x}
-        y={y}
+        y={centerY - Math.max(bodyH, 44) / 2}
         width={NODE_W}
-        height={NODE_H}
-        rx={4}
-        ry={4}
-        fill={on ? '#475569' : '#334155'}
-        stroke={strokeColor}
-        strokeWidth={highlight ? 3 : 1.5}
+        height={Math.max(bodyH, 44)}
+        fill="transparent"
       />
-      {/* Current bit, so the switch never relies on colour alone. */}
+      <rect
+        data-testid={`switch-shape-${id}`}
+        x={x}
+        y={bodyY}
+        width={NODE_W}
+        height={bodyH}
+        rx={8}
+        ry={8}
+        fill={on ? 'var(--lab-bulb-on)' : 'var(--lab-surface)'}
+        stroke={strokeColor}
+        strokeWidth={highlight ? 2.5 : 1}
+        className={on ? 'lab-part lab-switch-on' : 'lab-part'}
+      />
+      {/* Current bit, inside the switch, so it never relies on colour alone. */}
       <text
+        data-testid={`switch-value-${id}`}
+        className="io-value"
         x={x + NODE_W / 2}
-        y={y + NODE_H / 2}
+        y={centerY}
         textAnchor="middle"
         dominantBaseline="central"
-        fill="#e2e8f0"
-        fontSize={13}
+        fill="var(--lab-ink)"
+        fontSize={bodyH >= 32 ? 18 : 13}
         fontFamily="monospace"
         fontWeight={700}
       >
         {on ? 1 : 0}
       </text>
+      {/* The switch's name, outside the body and clear of every pin. */}
       <text
-        x={x + NODE_W + LABEL_OFFSET}
-        y={y + NODE_H / 2}
-        textAnchor="start"
-        dominantBaseline="central"
-        fill="#e2e8f0"
-        fontSize={13}
+        data-testid={`switch-label-${id}`}
+        className="io-label"
+        x={labelX}
+        y={labelY}
+        textAnchor={above ? 'middle' : 'end'}
+        dominantBaseline={above ? 'auto' : 'central'}
+        fill="var(--lab-ink)"
+        fontSize={12}
         fontFamily="monospace"
       >
         {label}
@@ -280,12 +332,18 @@ export function SwitchNode({ id, label, x, y, highlight, dimmed, value, onToggle
 
 /**
  * Render an output node as a bulb. The input pin is on the left edge.
+ *
+ * The bulb's name sits below the circle when the column has room and to its
+ * right when it does not.
  */
 type BulbNodeProps = {
   id: string
   label: string
   x: number
   y: number
+  /** Drawn bulb diameter; the logical pin stays on the centre line. */
+  height?: number
+  labelSide?: IOLabelSide
   highlight?: boolean
   /** Outside the hint spotlight: fade it without moving it. */
   dimmed?: boolean
@@ -297,9 +355,27 @@ type BulbNodeProps = {
  * A bulb is level furniture: it never selects and never deletes. Only its
  * input pin is interactive, so a stray Delete cannot remove the level output.
  */
-export function BulbNode({ id, label, x, y, highlight, dimmed, lit, onPinClick }: BulbNodeProps) {
-  const strokeColor = highlight ? '#f59e0b' : '#666'
+export function BulbNode({
+  id,
+  label,
+  x,
+  y,
+  height = NODE_H,
+  labelSide = 'below',
+  highlight,
+  dimmed,
+  lit,
+  onPinClick,
+}: BulbNodeProps) {
+  const strokeColor = highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
   const inputPt = pinPoint({ id, kind: 'output', label, x, y }, 0, 'in')
+  const bodyH = Math.max(NODE_H, height)
+  const centerY = y + NODE_H / 2
+  const cx = x + NODE_W / 2
+  const r = bodyH / 2
+  const below = labelSide === 'below'
+  const labelX = below ? cx : x + NODE_W + LABEL_GAP
+  const labelY = below ? centerY + r + 12 : centerY
 
   return (
     <g
@@ -319,26 +395,33 @@ export function BulbNode({ id, label, x, y, highlight, dimmed, lit, onPinClick }
         label={`input pin ${label}`}
         onPinClick={onPinClick}
       />
+      {/* Bulb circle. Furniture only: taps belong to the pin underneath. */}
+      <circle
+        data-testid={`bulb-shape-${id}`}
+        cx={cx}
+        cy={centerY}
+        r={r}
+        fill={lit ? 'var(--lab-bulb-on)' : 'var(--lab-bulb-off)'}
+        stroke={strokeColor}
+        strokeWidth={highlight ? 2.5 : 1}
+        className={lit ? 'lab-part lab-bulb-lit' : 'lab-part'}
+        style={{ pointerEvents: 'none' }}
+      />
+      {/* The bulb's name, outside the circle. */}
       <text
-        x={x - LABEL_OFFSET}
-        y={y + NODE_H / 2}
-        textAnchor="end"
-        dominantBaseline="central"
-        fill="#e2e8f0"
-        fontSize={13}
+        data-testid={`bulb-label-${id}`}
+        className="io-label"
+        x={labelX}
+        y={labelY}
+        textAnchor={below ? 'middle' : 'start'}
+        dominantBaseline={below ? 'auto' : 'central'}
+        fill="var(--lab-ink)"
+        fontSize={12}
         fontFamily="monospace"
+        style={{ pointerEvents: 'none' }}
       >
         {label}
       </text>
-      {/* Bulb circle */}
-      <circle
-        cx={x + NODE_W / 2}
-        cy={y + NODE_H / 2}
-        r={NODE_H / 2 - 2}
-        fill={lit ? '#fbbf24' : '#1e293b'}
-        stroke={strokeColor}
-        strokeWidth={highlight ? 3 : 1.5}
-      />
     </g>
   )
 }

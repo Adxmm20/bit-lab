@@ -1,15 +1,24 @@
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, chipCountsOf, pinPoint, wireError } from '../game/board'
+import { NODE_W, NODE_H, chipCountsOf, pinPoint, wireError } from '../game/board'
 import { gateInputCount } from '../engine/gates'
 import type { Bit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import { getLevel } from '../game/levels'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
+import type { IOLabelSide } from './GateShape'
 import { ChipShape } from './ChipShape'
 import { WirePath } from './WirePath'
 
 const PADDING = 40
+
+/** I/O bodies grow to fill the board, but never crowd their labels. */
+const MIN_IO_H = 24
+const MAX_IO_H = 56
+/** Vertical room a label needs between two stacked bodies. */
+const LABEL_ROOM = 20
+/** Room kept to the right of a bulb column whose names sit beside it. */
+const LABEL_GUTTER = 56
 
 /**
  * `wireError` speaks in engine terms ("Unknown source node."). Players only
@@ -37,6 +46,12 @@ type BoardProps = {
   onWireRejected?: (msg: string) => void
   /** Brief amber pulse along every wire after a level is solved. */
   pulse?: boolean
+  /** Tap-to-place: called with board coordinates when empty bench is tapped. */
+  onPlaceAt?: (point: { x: number; y: number }) => void
+  /** Keyboard placement: Enter/Space on the board while a part is armed. */
+  onPlaceKey?: () => void
+  /** Minimum width on phones so the fixed-grid board scrolls instead of shrinking. */
+  minWidth?: number
 }
 
 /** A chip's label is the level title it was built from, never its raw id. */
@@ -65,29 +80,53 @@ function pinAt(node: CircuitNode, pin: number, role: 'in' | 'out', chips?: ChipM
 /**
  * Build positions for the spec-level inputs and outputs.
  * These are rendered as switches (left side) and bulbs (right side).
- * Pins are spread evenly across the board height so they never overflow,
- * capped at 80px spacing so 1-3 pins still look reasonable.
+ *
+ * The bodies are sized to the space available: a two-input level gets tall,
+ * tactile switches, while level 8's eight switches shrink just enough that
+ * their names move beside them instead of colliding.
  */
 function specIO(level: Level) {
   const inputX = PADDING
   const outputX = level.board.w + PADDING - NODE_W
   const usableH = level.board.h - PADDING * 2
 
-  function positions(labels: string[], x: number, prefix: string) {
+  function positions(labels: string[], x: number, prefix: string, kind: 'input' | 'output') {
     const count = labels.length
     if (count === 0) return []
     const spacing = count === 1 ? 0 : Math.min(80, usableH / (count + 1))
-    const firstY = count === 1 ? PADDING + usableH / 2 - 12 : PADDING + spacing
-    return labels.map((label, i) => ({
-      id: `${prefix}:${label}`,
-      label,
-      x,
-      y: firstY + i * spacing,
-    }))
+    const height =
+      count === 1
+        ? MAX_IO_H
+        : Math.max(MIN_IO_H, Math.min(MAX_IO_H, spacing - LABEL_ROOM))
+    const span = (count - 1) * spacing + height
+    const top = PADDING + (usableH - span) / 2
+    const labelFits = count === 1 || spacing - height >= LABEL_ROOM
+
+    return labels.map((label, i) => {
+      const bodyTop = top + i * spacing
+      const centerY = bodyTop + height / 2
+      const labelSide: IOLabelSide =
+        kind === 'input'
+          ? labelFits
+            ? 'above'
+            : 'left'
+          : labelFits
+            ? 'below'
+            : 'right'
+      return {
+        id: `${prefix}:${label}`,
+        label,
+        x,
+        /* The logical pin sits at the centre of the drawn body. */
+        y: centerY - NODE_H / 2,
+        height,
+        labelSide,
+      }
+    })
   }
 
-  const inputs = positions(level.spec.inputs, inputX, 'in')
-  const outputs = positions(level.spec.outputs, outputX, 'out')
+  const inputs = positions(level.spec.inputs, inputX, 'in', 'input')
+  const outputs = positions(level.spec.outputs, outputX, 'out', 'output')
 
   return { inputs, outputs }
 }
@@ -115,11 +154,15 @@ export function Board({
   onToggleInput,
   onWireRejected,
   pulse,
+  onPlaceAt,
+  onPlaceKey,
+  minWidth,
 }: BoardProps) {
   const { inputs, outputs } = specIO(level)
   const sx = -PADDING
   const sy = -PADDING
-  const sw = level.board.w + 2 * PADDING
+  const needsRightGutter = outputs.some(out => out.labelSide === 'right')
+  const sw = level.board.w + 2 * PADDING + (needsRightGutter ? LABEL_GUTTER : 0)
   const sh = level.board.h + 2 * PADDING
   const spotlightOn = highlight.size > 0
 
@@ -170,6 +213,12 @@ export function Board({
       return
     }
 
+    if ((event.key === 'Enter' || event.key === ' ') && onPlaceKey) {
+      event.preventDefault()
+      onPlaceKey()
+      return
+    }
+
     if (event.key === 'Delete' || event.key === 'Backspace') {
       const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
       // Switches and bulbs are level furniture: only gates and chips are deletable.
@@ -179,17 +228,38 @@ export function Board({
     }
   }
 
+  /** Tap on empty bench while a part is armed: place it where the player tapped. */
+  function handleBoardClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (!onPlaceAt) return
+    const target = event.target as Element
+    const onBench =
+      target.tagName.toLowerCase() === 'svg' || target.getAttribute('data-board-bg') === 'true'
+    if (!onBench) return
+
+    const svg = event.currentTarget.querySelector('svg')
+    if (!svg) return
+    const rect = svg.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) return
+
+    onPlaceAt({
+      x: -PADDING + ((event.clientX - rect.left) / rect.width) * sw,
+      y: -PADDING + ((event.clientY - rect.top) / rect.height) * sh,
+    })
+  }
+
   return (
     <div
       tabIndex={0}
       aria-label="circuit board area"
       data-pulse={pulse ? 'true' : 'false'}
       onKeyDown={handleBoardKey}
+      onClick={handleBoardClick}
       style={{
-        background: '#0f172a',
+        background: 'var(--lab-board)',
         borderRadius: 8,
         overflow: 'hidden',
-        border: '1px solid #334155',
+        border: '1px solid var(--lab-line)',
+        minWidth,
       }}
     >
       <svg
@@ -205,10 +275,17 @@ export function Board({
             height={24}
             patternUnits="userSpaceOnUse"
           >
-            <circle cx={12} cy={12} r={1.5} fill="#1e293b" />
+            <circle cx={12} cy={12} r={1.5} fill="var(--lab-grid)" />
           </pattern>
         </defs>
-        <rect x={sx} y={sy} width={sw} height={sh} fill="url(#dot-grid)" />
+        <rect
+          data-board-bg="true"
+          x={sx}
+          y={sy}
+          width={sw}
+          height={sh}
+          fill="url(#dot-grid)"
+        />
 
         {/* Wires (render first so they appear behind nodes) */}
         {state.circuit.wires.map((wire, i) => {
@@ -238,6 +315,8 @@ export function Board({
             label={inp.label}
             x={inp.x}
             y={inp.y}
+            height={inp.height}
+            labelSide={inp.labelSide}
             highlight={highlight.has(inp.id)}
             dimmed={spotlightOn && !highlight.has(inp.id)}
             value={values?.[inp.label]}
@@ -254,6 +333,8 @@ export function Board({
             label={out.label}
             x={out.x}
             y={out.y}
+            height={out.height}
+            labelSide={out.labelSide}
             highlight={highlight.has(out.id)}
             dimmed={spotlightOn && !highlight.has(out.id)}
             lit={values?.[out.label] === 1}

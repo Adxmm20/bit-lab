@@ -1,9 +1,13 @@
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { SpecRow } from '../engine/truth'
+import { useViewport } from '../hooks/useViewport'
 
 type SpecTableProps = {
   rows: SpecRow[]
   outputs: string[]
+  /** The spec's input names, one column each. Falls back to a single "In". */
+  inputs?: string[]
 }
 
 /**
@@ -37,34 +41,137 @@ function failureText(row: SpecRow, outputs: string[]): string {
     .join('; ')
 }
 
+/** The pass/fail cell, shared by the full table and the phone pager. */
+function ResultCell({ row, outputs }: { row: SpecRow; outputs: string[] }) {
+  return row.pass ? (
+    <span aria-label="pass" style={{ color: 'var(--lab-pass)' }}>
+      ✓
+    </span>
+  ) : (
+    <span aria-label="fail" style={{ color: 'var(--lab-fail)' }}>
+      ✕ {failureText(row, outputs)}
+    </span>
+  )
+}
+
 /**
  * The truth table produced by a Run. Empty until the player runs the circuit,
  * because nothing here evaluates anything by itself.
+ *
+ * On a phone the table becomes a one-row pager: eight rows in one screen would
+ * hide the board, so the player taps through them instead.
  */
-export function SpecTable({ rows, outputs }: SpecTableProps) {
+export function SpecTable({ rows, outputs, inputs }: SpecTableProps) {
+  const viewport = useViewport()
+  const [page, setPage] = useState(0)
+
   if (rows.length === 0) return null
 
+  /*
+   * Level 8's table has fourteen columns. It gets a tighter type scale so the
+   * whole row fits the side panel instead of hiding behind a scrollbar.
+   */
+  const columns = (inputs && inputs.length > 0 ? inputs.length : 1) + outputs.length + 1
+  const dense = columns > 8
+  const tableStyle = {
+    width: '100%',
+    borderCollapse: 'collapse' as const,
+    fontFamily: 'var(--lab-font-mono)',
+    fontSize: dense ? 11 : 13,
+    color: 'var(--lab-ink)',
+  }
+
+  if (viewport === 'phone') {
+    const index = Math.min(page, rows.length - 1)
+    const row = rows[index]
+    const step = (delta: number) => {
+      setPage((index + delta + rows.length) % rows.length)
+    }
+
+    return (
+      <div data-testid="spec-pager-wrap">
+        <table style={tableStyle}>
+          <tbody>
+            <tr
+              aria-label={rowLabel(row)}
+              data-pass={row.pass ? 'true' : 'false'}
+              style={{ borderTop: '1px solid var(--lab-line)' }}
+            >
+              {inputs && inputs.length > 0 ? (
+                inputs.map((label, i) => (
+                  <td key={label} style={bodyCell(dense)}>
+                    <span style={cellLabel}>{label}</span>
+                    {row.in[i] ?? 0}
+                  </td>
+                ))
+              ) : (
+                <td style={bodyCell(dense)}>{row.in.join(' ')}</td>
+              )}
+              {outputs.map((label, i) => (
+                <td key={label} style={bodyCell(dense)}>
+                  <span style={cellLabel}>{label}</span>
+                  {row.actual[i] ?? 0}
+                </td>
+              ))}
+              <td style={bodyCell(dense)}>
+                <ResultCell row={row} outputs={outputs} />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 'var(--lab-space-2)',
+            marginTop: 'var(--lab-space-2)',
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Previous case"
+            onClick={() => step(-1)}
+            style={pagerButton}
+          >
+            ◂
+          </button>
+          <button
+            type="button"
+            data-testid="spec-pager"
+            aria-label="Next case"
+            onClick={() => step(1)}
+            style={pagerButton}
+          >
+            {`${index + 1}/${rows.length} ▸`}
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <table
-      style={{
-        width: '100%',
-        borderCollapse: 'collapse',
-        fontFamily: 'var(--lab-font-mono)',
-        fontSize: 14,
-        color: 'var(--lab-ink)',
-      }}
-    >
+    <table style={tableStyle}>
       <thead>
         <tr>
-          <th scope="col" style={headCell}>
-            In
-          </th>
+          {inputs && inputs.length > 0 ? (
+            inputs.map(label => (
+              <th key={label} scope="col" style={headCell(dense)}>
+                {label}
+              </th>
+            ))
+          ) : (
+            <th scope="col" style={headCell(dense)}>
+              In
+            </th>
+          )}
           {outputs.map(label => (
-            <th key={label} scope="col" style={headCell}>
+            <th key={label} scope="col" style={headCell(dense)}>
               {label}
             </th>
           ))}
-          <th scope="col" style={headCell}>
+          <th scope="col" style={headCell(dense)}>
             Result
           </th>
         </tr>
@@ -77,22 +184,22 @@ export function SpecTable({ rows, outputs }: SpecTableProps) {
             data-pass={row.pass ? 'true' : 'false'}
             style={{ borderTop: '1px solid var(--lab-line)' }}
           >
-            <td style={bodyCell}>{row.in.join(' ')}</td>
+            {inputs && inputs.length > 0 ? (
+              inputs.map((label, i) => (
+                <td key={label} style={bodyCell(dense)}>
+                  {row.in[i] ?? 0}
+                </td>
+              ))
+            ) : (
+              <td style={bodyCell(dense)}>{row.in.join(' ')}</td>
+            )}
             {outputs.map((label, i) => (
-              <td key={label} style={bodyCell}>
+              <td key={label} style={bodyCell(dense)}>
                 {row.actual[i] ?? 0}
               </td>
             ))}
-            <td style={bodyCell}>
-              {row.pass ? (
-                <span aria-label="pass" style={{ color: 'var(--lab-pass)' }}>
-                  ✓
-                </span>
-              ) : (
-                <span aria-label="fail" style={{ color: 'var(--lab-fail)' }}>
-                  ✕ {failureText(row, outputs)}
-                </span>
-              )}
+            <td style={bodyCell(dense)}>
+              <ResultCell row={row} outputs={outputs} />
             </td>
           </tr>
         ))}
@@ -101,17 +208,45 @@ export function SpecTable({ rows, outputs }: SpecTableProps) {
   )
 }
 
-const headCell: CSSProperties = {
-  textAlign: 'left',
-  padding: '6px 12px',
-  fontWeight: 600,
-  color: 'var(--lab-ink-dim)',
-  fontSize: 12,
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
+function headCell(dense: boolean): CSSProperties {
+  return {
+    textAlign: 'left',
+    padding: dense ? '6px 3px' : '6px 8px',
+    fontWeight: 600,
+    color: 'var(--lab-ink-dim)',
+    fontSize: dense ? 10 : 12,
+    textTransform: 'uppercase',
+    letterSpacing: dense ? '0.02em' : '0.08em',
+  }
 }
 
-const bodyCell: CSSProperties = {
-  padding: '6px 12px',
-  whiteSpace: 'nowrap',
+function bodyCell(dense: boolean): CSSProperties {
+  return {
+    padding: dense ? '6px 3px' : '6px 8px',
+    whiteSpace: 'nowrap',
+  }
 }
+
+/** A tiny name above a value, so the one-row pager is readable on its own. */
+const cellLabel: CSSProperties = {
+  display: 'block',
+  fontSize: 10,
+  lineHeight: 1.1,
+  color: 'var(--lab-ink-dim)',
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+}
+
+const pagerButton: CSSProperties = {
+  minWidth: 44,
+  minHeight: 44,
+  padding: '8px 12px',
+  borderRadius: 'var(--lab-radius-sm)',
+  border: '1px solid var(--lab-line-strong)',
+  background: 'var(--lab-surface)',
+  color: 'var(--lab-ink)',
+  fontFamily: 'var(--lab-font-mono)',
+  fontWeight: 700,
+  cursor: 'pointer',
+}
+

@@ -125,7 +125,7 @@ const primaryButton = {
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-accent)',
   background: 'var(--lab-accent)',
-  color: '#0b1220',
+  color: 'var(--lab-accent-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontSize: 16,
   fontWeight: 700,
