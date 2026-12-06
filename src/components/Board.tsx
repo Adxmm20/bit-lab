@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, snapToGrid, wireError } from '../game/board'
-import { nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
+import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError } from '../game/board'
+import { clampToBoardGrid, nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
 import type { Point } from '../game/geometry'
 import { gateInputCount } from '../engine/gates'
 import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
@@ -81,14 +81,6 @@ function svgPoint(svg: SVGSVGElement | null, clientX: number, clientY: number): 
     return toSvgPoint(svg, clientX, clientY)
   } catch {
     return null
-  }
-}
-
-/** Keep a part's top-left on the board while it is being dragged. */
-function clampToBoard(point: Point, size: { w: number; h: number }, board: { w: number; h: number }): Point {
-  return {
-    x: Math.min(Math.max(point.x, 0), Math.max(0, board.w - size.w)),
-    y: Math.min(Math.max(point.y, 0), Math.max(0, board.h - size.h)),
   }
 }
 
@@ -305,9 +297,25 @@ export function Board({
     dispatch({ type: 'COMPLETE_WIRE', pin })
   }
 
+  /** Keyboard selection: Enter/Space on a focused part. */
   function selectNode(node: CircuitNode) {
     /* The click that follows a drag is not a selection. */
     if (suppressClick.current) return
+    dispatch({ type: 'SELECT_NODE', id: node.id })
+  }
+
+  /**
+   * Pointer selection. A click on a part while a wire is in hand backs out of
+   * the wire instead of selecting: the player is aiming at the board, not the
+   * part, and leaving the wire hanging would strand it.
+   */
+  function clickPart(node: CircuitNode) {
+    if (suppressClick.current) return
+    if (state.pendingWire) {
+      dispatch({ type: 'CANCEL_WIRE' })
+      clearPointer()
+      return
+    }
     dispatch({ type: 'SELECT_NODE', id: node.id })
   }
 
@@ -352,7 +360,11 @@ export function Board({
     const point = svgPoint(svgRef.current, event.clientX, event.clientY)
     if (!point) return
     setCursor(point)
-    setSnapPin(state.pendingWire ? nearestInputPin(state.circuit, point, SNAP_RADIUS, chips) : null)
+    setSnapPin(
+      state.pendingWire
+        ? nearestInputPin(state.circuit, point, SNAP_RADIUS, { chips, excludeDriven: true })
+        : null,
+    )
   }
 
   function handlePointerLeave() {
@@ -444,11 +456,7 @@ export function Board({
         wires: state.circuit.wires,
       }
       const slot = nearestFreeSlot(level, others, target, size, chips)
-      const wanted = clampToBoard(
-        { x: snapToGrid(target.x), y: snapToGrid(target.y) },
-        size,
-        level.board,
-      )
+      const wanted = clampToBoardGrid(level, target, size)
 
       if (!slot) {
         /* Nowhere to go: return to the origin and shake there. */
@@ -669,6 +677,7 @@ export function Board({
                   dimmed={spotlightOn && !highlight.has(node.id)}
                   selected={state.selected === node.id}
                   onSelect={() => selectNode(node)}
+                  onBodyClick={() => clickPart(node)}
                   onPinClick={handlePin}
                   pinState={pinStateOf}
                   onPinHover={directManipulation ? handlePinHover : undefined}
@@ -694,6 +703,7 @@ export function Board({
                 dimmed={spotlightOn && !highlight.has(node.id)}
                 selected={state.selected === node.id}
                 onSelect={() => selectNode(node)}
+                onBodyClick={() => clickPart(node)}
                 onPinClick={handlePin}
                 pinState={pinStateOf}
                 onPinHover={directManipulation ? handlePinHover : undefined}
