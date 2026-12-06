@@ -26,7 +26,7 @@ export function Palette({ gates, onPlace }: PaletteProps) {
             fontWeight: 700,
           }}
         >
-          {g}
+          {g.toUpperCase()}
         </button>
       ))}
     </div>
