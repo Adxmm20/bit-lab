@@ -23,6 +23,22 @@ export type IOLabelSide = 'above' | 'below' | 'left' | 'right'
 
 export type PinHandler = (pin: Pin, role: 'in' | 'out') => void
 
+/** Called with the pin under the pointer, or null when the pointer leaves. */
+export type PinHoverHandler = (pin: Pin | null, role: 'in' | 'out') => void
+
+/**
+ * How one pin should look right now. `connectable` is the grey halo that says
+ * "a wire may land here"; `pending` marks the pin the wire started from;
+ * `hovered` is the pointer resting on an output pin.
+ */
+export type PinState = { connectable: boolean; pending: boolean; hovered: boolean }
+export type PinStateFn = (pin: Pin, role: 'in' | 'out') => PinState
+
+const NO_PIN_STATE: PinState = { connectable: false, pending: false, hovered: false }
+
+/** The halo radius, comfortably outside the 5px visible dot. */
+const HALO_R = PIN_R + 7
+
 /**
  * One pin with a generous hit area. The visible dot shares the target's click
  * handler, so tapping the dot wires instead of bubbling to the switch body.
@@ -40,9 +56,24 @@ type PinTargetProps = {
   onPinClick?: PinHandler
   /** A tiled band instead of a circle, used for gate inputs. */
   hitArea?: { x: number; y: number; width: number; height: number }
+  /** Read the pin's halo state from the board. */
+  pinState?: PinStateFn
+  /** Hover reporting; omitted on touch, where nothing hovers. */
+  onHover?: PinHoverHandler
 }
 
-export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }: PinTargetProps) {
+export function PinTarget({
+  node,
+  pin,
+  role,
+  x,
+  y,
+  label,
+  onPinClick,
+  hitArea,
+  pinState,
+  onHover,
+}: PinTargetProps) {
   const activate = () => onPinClick?.({ node, pin }, role)
   const stopAndActivate = (event: React.MouseEvent) => {
     event.stopPropagation()
@@ -54,9 +85,32 @@ export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }:
     event.stopPropagation()
     activate()
   }
+  /* A pin is never a drag handle: the part's body owns the drag. */
+  const stopPointer = (event: React.PointerEvent) => event.stopPropagation()
+
+  const state = pinState?.({ node, pin }, role) ?? NO_PIN_STATE
+  const lit = state.pending || state.hovered
+  const showHalo = lit || state.connectable
+  const hoverProps = onHover
+    ? {
+        onPointerEnter: () => onHover({ node, pin }, role),
+        onPointerLeave: () => onHover(null, role),
+      }
+    : {}
 
   return (
-    <g>
+    <g {...hoverProps}>
+      {showHalo ? (
+        <circle
+          cx={x}
+          cy={y}
+          r={HALO_R}
+          fill={lit ? 'var(--lab-halo-accent)' : 'var(--lab-halo-grey)'}
+          stroke={lit ? 'var(--lab-accent)' : 'var(--lab-line-strong)'}
+          strokeWidth={lit ? 1.5 : 1}
+          className="lab-pin-halo"
+        />
+      ) : null}
       {hitArea ? (
         <rect
           x={hitArea.x}
@@ -69,6 +123,9 @@ export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }:
           tabIndex={0}
           aria-label={label}
           data-testid={`pin-${node}-${role}-${pin}`}
+          data-connectable={state.connectable ? 'true' : 'false'}
+          data-pending={state.pending ? 'true' : 'false'}
+          onPointerDown={stopPointer}
           onClick={stopAndActivate}
           onKeyDown={handleKey}
         />
@@ -83,6 +140,9 @@ export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }:
           tabIndex={0}
           aria-label={label}
           data-testid={`pin-${node}-${role}-${pin}`}
+          data-connectable={state.connectable ? 'true' : 'false'}
+          data-pending={state.pending ? 'true' : 'false'}
+          onPointerDown={stopPointer}
           onClick={stopAndActivate}
           onKeyDown={handleKey}
         />
@@ -91,9 +151,10 @@ export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }:
         cx={x}
         cy={y}
         r={PIN_R}
-        fill="var(--lab-ink-dim)"
+        fill={lit ? 'var(--lab-accent)' : 'var(--lab-ink-dim)'}
         style={{ cursor: 'pointer' }}
         data-testid={`pin-dot-${node}-${role}-${pin}`}
+        onPointerDown={stopPointer}
         onClick={stopAndActivate}
       />
     </g>
@@ -108,13 +169,37 @@ type GateShapeProps = {
   selected?: boolean
   onSelect?: (id: string) => void
   onPinClick?: PinHandler
+  /** Halo state for each pin, read from the board. */
+  pinState?: PinStateFn
+  onPinHover?: PinHoverHandler
+  /** The player is holding this part. */
+  dragging?: boolean
+  /** The last drop was invalid: red border and a brief shake. */
+  invalid?: boolean
+  onDragStart?: (event: React.PointerEvent<SVGGElement>) => void
 }
 
-export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinClick }: GateShapeProps) {
+export function GateShape({
+  node,
+  highlight,
+  dimmed,
+  selected,
+  onSelect,
+  onPinClick,
+  pinState,
+  onPinHover,
+  dragging,
+  invalid,
+  onDragStart,
+}: GateShapeProps) {
   const inputCount = gateInputCount(node.gate)
   const h = inputCount === 1 ? GATE_H_SINGLE : GATE_H_DOUBLE
-  const strokeColor = selected || highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
-  const strokeWidth = selected || highlight ? 2.5 : 1
+  const strokeColor = invalid
+    ? 'var(--lab-fail)'
+    : selected || highlight
+      ? 'var(--lab-accent)'
+      : 'var(--lab-line-strong)'
+  const strokeWidth = invalid || selected || highlight ? 2.5 : 1
 
   const inputPins = Array.from({ length: inputCount }, (_, i) => {
     const pt = pinPoint(node, i, 'in')
@@ -128,8 +213,11 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
       aria-label={`gate ${node.gate}`}
       tabIndex={0}
       data-dimmed={dimmed ? 'true' : 'false'}
-      className={dimmed ? 'lab-dim' : undefined}
-      style={{ cursor: 'pointer' }}
+      className={[dimmed ? 'lab-dim' : '', dragging ? 'lab-part-dragging' : '', invalid ? 'lab-shake' : '']
+        .filter(Boolean)
+        .join(' ') || undefined}
+      style={{ cursor: dragging ? 'grabbing' : 'pointer', touchAction: onDragStart ? 'none' : undefined }}
+      onPointerDown={onDragStart}
       onClick={() => onSelect?.(node.id)}
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -179,6 +267,8 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
             y={p.y}
             label={`input pin ${node.id.toUpperCase()}${p.pin}`}
             onPinClick={onPinClick}
+            pinState={pinState}
+            onHover={onPinHover}
             hitArea={{
               x: p.x - HIT_OUT,
               y: node.y + band.top,
@@ -198,6 +288,8 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
         y={outputPt.y}
         label={`output pin ${node.id.toUpperCase()}`}
         onPinClick={onPinClick}
+        pinState={pinState}
+        onHover={onPinHover}
       />
     </g>
   )
@@ -223,6 +315,8 @@ type SwitchNodeProps = {
   value?: Bit
   onToggle?: () => void
   onPinClick?: PinHandler
+  pinState?: PinStateFn
+  onPinHover?: PinHoverHandler
 }
 
 export function SwitchNode({
@@ -237,6 +331,8 @@ export function SwitchNode({
   value,
   onToggle,
   onPinClick,
+  pinState,
+  onPinHover,
 }: SwitchNodeProps) {
   const strokeColor = highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
   const outputPt = pinPoint({ id, kind: 'input', label, x, y }, 0, 'out')
@@ -325,6 +421,8 @@ export function SwitchNode({
         y={outputPt.y}
         label={`output pin ${label}`}
         onPinClick={onPinClick}
+        pinState={pinState}
+        onHover={onPinHover}
       />
     </g>
   )
@@ -349,6 +447,8 @@ type BulbNodeProps = {
   dimmed?: boolean
   lit?: boolean
   onPinClick?: PinHandler
+  pinState?: PinStateFn
+  onPinHover?: PinHoverHandler
 }
 
 /**
@@ -366,6 +466,8 @@ export function BulbNode({
   dimmed,
   lit,
   onPinClick,
+  pinState,
+  onPinHover,
 }: BulbNodeProps) {
   const strokeColor = highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
   const inputPt = pinPoint({ id, kind: 'output', label, x, y }, 0, 'in')
@@ -394,6 +496,8 @@ export function BulbNode({
         y={inputPt.y}
         label={`input pin ${label}`}
         onPinClick={onPinClick}
+        pinState={pinState}
+        onHover={onPinHover}
       />
       {/* Bulb circle. Furniture only: taps belong to the pin underneath. */}
       <circle

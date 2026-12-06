@@ -2,7 +2,7 @@ import type { ChipMap, CircuitNode } from '../engine/types'
 import { inputPinsOf, outputPinsOf } from '../engine/graph'
 import { CHIP_W, chipHeight, inputHitBand, pinPoint } from '../game/board'
 import { HIT_OUT, PIN_R, PinTarget } from './GateShape'
-import type { PinHandler } from './GateShape'
+import type { PinHandler, PinHoverHandler, PinStateFn } from './GateShape'
 
 type ChipShapeProps = {
   node: CircuitNode & { kind: 'chip' }
@@ -19,6 +19,13 @@ type ChipShapeProps = {
   selected?: boolean
   onSelect?: (id: string) => void
   onPinClick?: PinHandler
+  pinState?: PinStateFn
+  onPinHover?: PinHoverHandler
+  /** The player is holding this chip. */
+  dragging?: boolean
+  /** The last drop was invalid: red border and a brief shake. */
+  invalid?: boolean
+  onDragStart?: (event: React.PointerEvent<SVGGElement>) => void
 }
 
 /**
@@ -39,14 +46,23 @@ export function ChipShape({
   selected,
   onSelect,
   onPinClick,
+  pinState,
+  onPinHover,
+  dragging,
+  invalid,
+  onDragStart,
 }: ChipShapeProps) {
   const opts = { chips }
   const inputPins = inputPinsOf(node, opts)
   const outputPins = outputPinsOf(node, opts)
   const counts = { inputs: inputPins.length, outputs: outputPins.length }
   const h = chipHeight(counts)
-  const strokeColor = selected || highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
-  const strokeWidth = selected || highlight ? 3 : 1
+  const strokeColor = invalid
+    ? 'var(--lab-fail)'
+    : selected || highlight
+      ? 'var(--lab-accent)'
+      : 'var(--lab-line-strong)'
+  const strokeWidth = invalid ? 3.5 : selected || highlight ? 3 : 1
   const id = node.id.toUpperCase()
 
   return (
@@ -56,8 +72,11 @@ export function ChipShape({
       tabIndex={0}
       data-testid={`chip-${node.id}`}
       data-dimmed={dimmed ? 'true' : 'false'}
-      className={dimmed ? 'lab-dim' : undefined}
-      style={{ cursor: 'pointer' }}
+      className={[dimmed ? 'lab-dim' : '', dragging ? 'lab-part-dragging' : '', invalid ? 'lab-shake' : '']
+        .filter(Boolean)
+        .join(' ') || undefined}
+      style={{ cursor: dragging ? 'grabbing' : 'pointer', touchAction: onDragStart ? 'none' : undefined }}
+      onPointerDown={onDragStart}
       onClick={() => onSelect?.(node.id)}
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -107,6 +126,8 @@ export function ChipShape({
             y={point.y}
             label={`input pin ${id}${ordinal}`}
             onPinClick={onPinClick}
+            pinState={pinState}
+            onHover={onPinHover}
             hitArea={{
               x: point.x - HIT_OUT,
               y: node.y + band.top,
@@ -131,6 +152,8 @@ export function ChipShape({
             y={point.y}
             label={`output pin ${id}${ordinal}`}
             onPinClick={onPinClick}
+            pinState={pinState}
+            onHover={onPinHover}
             hitArea={{
               x: point.x - PIN_R,
               y: node.y + band.top,
