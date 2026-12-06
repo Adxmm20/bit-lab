@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { boardReducer, nextGateSlot, nodeBox, snapToGrid, wireError } from './board'
+import { boardReducer, nextGateSlot, nodeBox, outputsDriven, snapToGrid, wireError } from './board'
 import type { BoardState } from './board'
 import type { Circuit, CircuitNode, Wire } from '../engine/types'
 import { validateCircuit } from '../engine/graph'
@@ -453,5 +453,48 @@ describe('nextGateSlot', () => {
 
     expect({ x, y }).not.toEqual({ x: 144, y: 24 })
     expect(boxesOverlap(blocked, { ...blocked, id: 'new', x, y })).toBe(false)
+  })
+})
+
+describe('outputsDriven', () => {
+  const level = {
+    id: 'fixture',
+    number: 0,
+    chapter: 'bonus' as const,
+    title: 'Fixture',
+    brief: '',
+    spec: { inputs: ['A'], outputs: ['Y', 'Z'], rows: [] },
+    palette: [],
+    par: 0,
+    hint: '',
+    concept: { name: '', body: '' },
+    board: { w: 640, h: 320 },
+    reference: { nodes: [], wires: [] },
+  }
+
+  const input: CircuitNode = { id: 'in:A', kind: 'input', label: 'A', x: 0, y: 0 }
+  const y: CircuitNode = { id: 'out:Y', kind: 'output', label: 'Y', x: 400, y: 0 }
+  const z: CircuitNode = { id: 'out:Z', kind: 'output', label: 'Z', x: 400, y: 80 }
+
+  it('reports every output as undriven on a fresh board', () => {
+    expect(outputsDriven({ nodes: [input, y, z], wires: [] }, level)).toEqual({
+      Y: false,
+      Z: false,
+    })
+  })
+
+  it('resolves one output at a time as its wire is added', () => {
+    const wires: Wire[] = [{ from: { node: 'in:A', pin: 0 }, to: { node: 'out:Y', pin: 0 } }]
+    expect(outputsDriven({ nodes: [input, y, z], wires }, level)).toEqual({
+      Y: true,
+      Z: false,
+    })
+  })
+
+  it('is pure: the circuit is not mutated', () => {
+    const circuit: Circuit = { nodes: [input, y, z], wires: [] }
+    const snapshot = JSON.stringify(circuit)
+    outputsDriven(circuit, level)
+    expect(JSON.stringify(circuit)).toBe(snapshot)
   })
 })

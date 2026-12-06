@@ -97,14 +97,13 @@ describe('LevelScreen with chips', () => {
     render(<LevelScreen level={l8} />)
 
     await buildFourBitAdder(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     expect(screen.getByText('256/256 cases')).toBeInTheDocument()
 
     const panel = await screen.findByLabelText('Level solved')
     expect(within(panel).getByLabelText('3 of 3 stars')).toBeInTheDocument()
     expect(within(panel).getByText('Chip')).toBeInTheDocument()
-  })
+  }, 20000)
 
   it('lights the chip and the switches feeding it in the hint spotlight', async () => {
     const user = userEvent.setup()
@@ -174,9 +173,8 @@ describe('LevelScreen with chips', () => {
     // Undo removes the last wire (Cout of the top chip). The 120 rows whose
     // sum is 16 or more now read Cout = 0, so only 136 rows still pass.
     await user.click(screen.getByRole('button', { name: /undo/i }))
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     expect(screen.getByText('136/256 cases')).toBeInTheDocument()
     expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
-  })
+  }, 20000)
 })

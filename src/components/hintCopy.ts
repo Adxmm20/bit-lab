@@ -19,7 +19,7 @@ export function hintCopy(tier: HintTier, level: Level, failing: string[]): strin
       return level.hint
     case 2:
       if (failing.length === 0) {
-        return 'Every bulb already matches the truth table. Press Run to claim it.'
+        return 'Every bulb already matches the truth table.'
       }
       return `Follow the glow. Every wire, gate and chip feeding ${bulbList(failing)} is lit up — check what reaches ${
         failing.length === 1 ? 'it' : 'them'

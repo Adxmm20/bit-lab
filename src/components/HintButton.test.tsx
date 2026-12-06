@@ -86,15 +86,13 @@ describe('LevelScreen hints', () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
 
-    const run = screen.getByRole('button', { name: /^run$/i })
-
     await user.click(hintButton())
     expect(screen.getByText(l3.hint)).toBeInTheDocument()
-    expect(run).toBeEnabled()
+    expect(screen.getByTestId('palette-AND')).toBeEnabled()
 
     await user.click(hintButton())
     expect(screen.getByRole('status')).toHaveTextContent(/bulb Y/i)
-    expect(run).toBeEnabled()
+    expect(screen.getByTestId('palette-AND')).toBeEnabled()
 
     await user.click(hintButton())
     expect(screen.getByText('This can be done with 1 gate.')).toBeInTheDocument()
@@ -119,7 +117,7 @@ describe('LevelScreen hints', () => {
     }
   })
 
-  it('turns the spotlight off when Run is pressed', async () => {
+  it('turns the spotlight off when the last wire solves the level', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
 
@@ -128,20 +126,22 @@ describe('LevelScreen hints', () => {
     await user.click(hintButton())
     expect(document.querySelectorAll('[data-dimmed="true"]').length).toBeGreaterThan(0)
 
-    await user.click(screen.getByRole('button', { name: /^run$/i }))
+    // Complete the AND: B into the gate's free input.
+    await user.click(screen.getByLabelText('output pin B'))
+    await user.click(screen.getByLabelText('input pin G11'))
 
     expect(document.querySelectorAll('[data-dimmed="true"]')).toHaveLength(0)
+    expect(await screen.findByLabelText('Level solved')).toBeInTheDocument()
   })
 
-  it('keeps escalating after Run dismisses the panel', async () => {
+  it('still solves the level while the hint panel is open', async () => {
     const user = userEvent.setup()
-    render(<LevelScreen level={l3} />)
+    render(<LevelScreen level={l1} />)
 
     await user.click(hintButton())
-    await user.click(screen.getByRole('button', { name: /^run$/i }))
-    await user.click(hintButton())
+    await buildDirectWire(user)
 
-    expect(screen.getByRole('status')).toHaveTextContent(/bulb Y/i)
+    expect(await screen.findByLabelText('Level solved')).toBeInTheDocument()
   })
 
   it('turns the spotlight off when Hint is pressed again', async () => {
@@ -234,7 +234,6 @@ describe('LevelScreen hints', () => {
 
     await user.click(hintButton())
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /^run$/i }))
 
     const panel = await screen.findByLabelText('Level solved')
     expect(within(panel).getByLabelText('2 of 3 stars')).toBeInTheDocument()
@@ -253,7 +252,6 @@ describe('LevelScreen hints', () => {
     expect(hintButton()).toBeEnabled()
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /^run$/i }))
 
     const panel = await screen.findByLabelText('Level solved')
     expect(within(panel).getByLabelText('3 of 3 stars')).toBeInTheDocument()
