@@ -23,6 +23,8 @@ export function WirePath({ from, to, active }: WirePathProps) {
       stroke={active ? '#fbbf24' : '#94a3b8'}
       strokeWidth={active ? 2.5 : 2}
       strokeLinecap="round"
+      className={active ? 'wire-pulse' : undefined}
+      data-testid="wire"
     />
   )
 }

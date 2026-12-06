@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
 import { NODE_W, pinPoint, wireError } from '../game/board'
@@ -18,6 +19,10 @@ type BoardProps = {
   values?: Record<string, Bit>
   /** Called when the player clicks a switch body. */
   onToggleInput?: (label: string) => void
+  /** Called with a player-facing reason when a wire cannot be completed. */
+  onWireRejected?: (msg: string) => void
+  /** Brief amber pulse along every wire after a level is solved. */
+  pulse?: boolean
 }
 
 /**
@@ -63,12 +68,24 @@ export function specNodes(level: Level): CircuitNode[] {
   ]
 }
 
-export function Board({ state, dispatch, level, highlight, values, onToggleInput }: BoardProps) {
+export function Board({
+  state,
+  dispatch,
+  level,
+  highlight,
+  values,
+  onToggleInput,
+  onWireRejected,
+  pulse,
+}: BoardProps) {
   const { inputs, outputs } = specIO(level)
   const sx = -PADDING
   const sy = -PADDING
   const sw = level.board.w + 2 * PADDING
   const sh = level.board.h + 2 * PADDING
+
+  /* Selection is a board-local concern: the reducer only owns the circuit. */
+  const [selectedId, setSelectedId] = useState<NodeId | null>(state.selected)
 
   /* Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
@@ -77,23 +94,62 @@ export function Board({ state, dispatch, level, highlight, values, onToggleInput
   }
 
   /**
-   * Click-to-wire: an output pin starts a wire, an input pin finishes it.
-   * Illegal targets are simply ignored — the pending wire stays live so the
-   * player can pick a different pin.
+   * Click-to-wire: an output pin starts a wire, a second pin finishes it.
+   * Clicking the same pin again cancels. Rejected targets still dispatch so the
+   * reducer stays the single authority on wiring rules; the message only drives
+   * the shake/flash in the level screen.
    */
   function handlePin(pin: Pin, role: 'in' | 'out') {
-    if (role === 'out') {
-      dispatch({ type: 'BEGIN_WIRE', pin })
+    const pending = state.pendingWire
+
+    if (!pending) {
+      if (role === 'out') {
+        dispatch({ type: 'BEGIN_WIRE', pin })
+      } else {
+        onWireRejected?.('Start a wire from an output pin, then click where it should go.')
+      }
       return
     }
-    if (!state.pendingWire) return
-    if (wireError(state, pin) === null) {
-      dispatch({ type: 'COMPLETE_WIRE', pin })
+
+    if (pending.node === pin.node && pending.pin === pin.pin) {
+      dispatch({ type: 'CANCEL_WIRE' })
+      return
+    }
+
+    const error = wireError(state, pin)
+    if (error) onWireRejected?.(error)
+    dispatch({ type: 'COMPLETE_WIRE', pin })
+  }
+
+  function selectNode(node: CircuitNode) {
+    setSelectedId(node.id)
+    dispatch({ type: 'MOVE_NODE', id: node.id, x: node.x, y: node.y })
+  }
+
+  function handleBoardKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      if (state.pendingWire) {
+        event.preventDefault()
+        dispatch({ type: 'CANCEL_WIRE' })
+      }
+      return
+    }
+
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      const selectedNode = state.circuit.nodes.find(node => node.id === selectedId)
+      if (!selectedNode) return
+      event.preventDefault()
+      dispatch({ type: 'DELETE_NODE', id: selectedNode.id })
+      setSelectedId(null)
     }
   }
 
   return (
     <div
+      tabIndex={0}
+      aria-label="circuit board area"
+      data-pulse={pulse ? 'true' : 'false'}
+      onKeyDown={handleBoardKey}
       style={{
         background: '#0f172a',
         borderRadius: 8,
@@ -126,7 +182,7 @@ export function Board({ state, dispatch, level, highlight, values, onToggleInput
           if (!fromNode || !toNode) return null
           const from = pinPoint(fromNode, wire.from.pin, 'out')
           const to = pinPoint(toNode, wire.to.pin, 'in')
-          return <WirePath key={i} from={from} to={to} />
+          return <WirePath key={i} from={from} to={to} active={pulse} />
         })}
 
         {/* Spec inputs → switches */}
@@ -153,7 +209,12 @@ export function Board({ state, dispatch, level, highlight, values, onToggleInput
             x={out.x}
             y={out.y}
             highlight={highlight.has(out.id)}
-            lit={values?.[out.label] === 1}
+            lit={values?.[out.label] === 1 || pulse}
+            selected={selectedId === out.id}
+            onSelect={() => {
+              const node = nodeMap.get(out.id)
+              if (node) selectNode(node)
+            }}
             onPinClick={handlePin}
           />
         ))}
@@ -166,6 +227,8 @@ export function Board({ state, dispatch, level, highlight, values, onToggleInput
               key={node.id}
               node={node as CircuitNode & { kind: 'gate' }}
               highlight={highlight.has(node.id)}
+              selected={selectedId === node.id}
+              onSelect={() => selectNode(node)}
               onPinClick={handlePin}
             />
           ))}

@@ -1,22 +1,38 @@
-import { useMemo, useReducer, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import type { Level } from '../game/levels/types'
-import type { BoardState } from '../game/board'
+import type { BoardAction, BoardState } from '../game/board'
 import { boardReducer, snapToGrid, GATE_W, GATE_H_DOUBLE } from '../game/board'
 import { evaluateSpec } from '../engine/truth'
 import type { SpecResult } from '../engine/truth'
 import { evaluateCircuit } from '../engine/evaluate'
+import { resultFor } from '../game/scoring'
+import type { LevelResult } from '../game/scoring'
+import { loadProgress, mergeResult, saveProgress } from '../game/progress'
 import { Board, specNodes } from '../components/Board'
 import { Palette } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
+import { ConceptCard } from '../components/ConceptCard'
+import { StarRating } from '../components/StarRating'
 
 type LevelScreenProps = {
   level: Level
+  /** Navigation is supplied by the shell; Task 11 adds the level map. */
+  onNext?: () => void
+  /** Injected so tests and the app can share the same progress file safely. */
+  storage?: Storage
+  hintUsed?: boolean
 }
 
 /** No hint spotlight yet (Task 12); a shared empty set keeps renders stable. */
 const NO_HIGHLIGHT: Set<NodeId> = new Set()
+
+/** One pulse, comfortably under the 250 ms ceiling from the design. */
+const SOLVE_PULSE_MS = 220
+
+const CYCLE_COPY =
+  'This circuit loops back on itself, so the answer never settles. Remove one wire from the loop and try again.'
 
 function initialCircuit(level: Level): Circuit {
   return { nodes: specNodes(level), wires: [] }
@@ -56,16 +72,47 @@ function gateSlot(level: Level, index: number): { x: number; y: number } {
   return { x, y: Math.min(y, maxY) }
 }
 
+function circuitUnchanged(a: Circuit, b: Circuit): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b)
+}
+
+/**
+ * Undo is about the circuit, not about UI state. Touching a pin or selecting a
+ * node does not alter the circuit, so it must not become an undo step. The
+ * reducer stays untouched; this wrapper filters history at the point of use.
+ */
+function interactiveReducer(state: BoardState, action: BoardAction): BoardState {
+  const next = boardReducer(state, action)
+
+  if (
+    action.type === 'BEGIN_WIRE' ||
+    action.type === 'CANCEL_WIRE' ||
+    action.type === 'SET_INPUT'
+  ) {
+    return { ...next, history: state.history }
+  }
+
+  if (action.type === 'MOVE_NODE' && circuitUnchanged(next.circuit, state.circuit)) {
+    return { ...next, circuit: state.circuit, history: state.history }
+  }
+
+  return next
+}
+
 /**
  * One playable level: owns the board, the live switch states and the last Run.
  * Run is lazy — mounting evaluates nothing, and a result only ever describes
  * the exact circuit snapshot it was computed from.
  */
-export function LevelScreen({ level }: LevelScreenProps) {
-  const [state, dispatch] = useReducer(boardReducer, level, initialBoard)
+export function LevelScreen({ level, onNext, storage, hintUsed = false }: LevelScreenProps) {
+  const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(() => zeroInputs(level))
   const [touched, setTouched] = useState(false)
   const [run, setRun] = useState<{ circuit: Circuit; result: SpecResult } | null>(null)
+  const [wireMessage, setWireMessage] = useState<string | null>(null)
+  const [pulse, setPulse] = useState(false)
+  const [solved, setSolved] = useState<LevelResult | null>(null)
+  const solveTimer = useRef<number | null>(null)
 
   const result = run && run.circuit === state.circuit ? run.result : null
 
@@ -81,6 +128,30 @@ export function LevelScreen({ level }: LevelScreenProps) {
     [preview, values],
   )
 
+  /* Never leave a celebration timer running after the level unmounts. */
+  useEffect(() => {
+    return () => {
+      if (solveTimer.current !== null) window.clearTimeout(solveTimer.current)
+    }
+  }, [])
+
+  /* Keep the rejection note visible long enough to read, then get out of the way. */
+  useEffect(() => {
+    if (!wireMessage) return
+    const timer = window.setTimeout(() => setWireMessage(null), 2400)
+    return () => window.clearTimeout(timer)
+  }, [wireMessage])
+
+  /* Esc dismisses the solved panel so the finished circuit stays on screen. */
+  useEffect(() => {
+    if (!solved) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setSolved(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [solved])
+
   function place(kind: GateKind) {
     const gates = state.circuit.nodes.filter(n => n.kind === 'gate').length
     const { x, y } = gateSlot(level, gates)
@@ -95,15 +166,45 @@ export function LevelScreen({ level }: LevelScreenProps) {
     setValues(current => ({ ...current, [label]: current[label] === 1 ? 0 : 1 }))
   }
 
+  function stopSolveTimer() {
+    if (solveTimer.current !== null) {
+      window.clearTimeout(solveTimer.current)
+      solveTimer.current = null
+    }
+  }
+
   function runCircuit() {
-    setRun({ circuit: state.circuit, result: evaluateSpec(state.circuit, level.spec) })
+    stopSolveTimer()
+    setPulse(false)
+    setSolved(null)
+
+    const circuit = state.circuit
+    const nextResult = evaluateSpec(circuit, level.spec)
+    setRun({ circuit, result: nextResult })
+
+    if (!nextResult.allPass) return
+
+    const levelResult = resultFor(level, circuit, nextResult, hintUsed)
+    if (storage) saveProgress(storage, mergeResult(loadProgress(storage), levelResult))
+
+    /* One short pulse along the wires, then the concept card. */
+    setPulse(true)
+    solveTimer.current = window.setTimeout(() => {
+      solveTimer.current = null
+      setPulse(false)
+      setSolved(levelResult)
+    }, SOLVE_PULSE_MS)
   }
 
   function reset() {
+    stopSolveTimer()
     dispatch({ type: 'RESET', circuit: initialCircuit(level) })
     setValues(zeroInputs(level))
     setTouched(false)
     setRun(null)
+    setWireMessage(null)
+    setPulse(false)
+    setSolved(null)
   }
 
   const passed = result ? result.rows.filter(row => row.pass).length : 0
@@ -171,11 +272,19 @@ export function LevelScreen({ level }: LevelScreenProps) {
         highlight={NO_HIGHLIGHT}
         values={live}
         onToggleInput={toggleInput}
+        onWireRejected={setWireMessage}
+        pulse={pulse}
       />
+
+      {wireMessage ? (
+        <p role="status" style={{ margin: 0, color: 'var(--lab-accent)', fontWeight: 600 }}>
+          {`That connection isn't allowed: ${wireMessage}`}
+        </p>
+      ) : null}
 
       {result?.error ? (
         <p role="alert" style={{ margin: 0, color: 'var(--lab-fail)', fontWeight: 600 }}>
-          {result.error.message}
+          {CYCLE_COPY}
         </p>
       ) : null}
 
@@ -191,6 +300,48 @@ export function LevelScreen({ level }: LevelScreenProps) {
           }}
         >
           <SpecTable rows={result.rows} outputs={level.spec.outputs} />
+        </section>
+      ) : null}
+
+      {solved && result ? (
+        <section
+          aria-label="Level solved"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 'var(--lab-space-3)',
+            background: 'var(--lab-surface)',
+            border: '1px solid var(--lab-accent)',
+            borderRadius: 'var(--lab-radius-md)',
+            padding: 'var(--lab-space-4)',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 'var(--lab-space-3)',
+            }}
+          >
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Solved!</h2>
+            <StarRating stars={solved.stars} />
+          </div>
+
+          <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
+            {`${solved.gates} ${solved.gates === 1 ? 'gate' : 'gates'} · par ${level.par}`}
+          </p>
+
+          <ConceptCard name={level.concept.name} body={level.concept.body} />
+
+          <div style={{ display: 'flex', gap: 'var(--lab-space-2)', justifyContent: 'flex-end' }}>
+            <button type="button" onClick={() => setSolved(null)} style={secondaryButton}>
+              Close
+            </button>
+            <button type="button" onClick={() => onNext?.()} style={primaryButton}>
+              Next
+            </button>
+          </div>
         </section>
       ) : null}
     </main>

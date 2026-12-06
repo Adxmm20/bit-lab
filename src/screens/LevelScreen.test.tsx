@@ -1,11 +1,46 @@
-import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
 import { LevelScreen } from './LevelScreen'
+import { PROGRESS_KEY } from '../game/progress'
+import { l1 } from '../game/levels/01-light-it-up'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
+
+function fakeStorage(): Storage {
+  const map = new Map<string, string>()
+  return {
+    get length() {
+      return map.size
+    },
+    clear: () => map.clear(),
+    getItem: key => map.get(key) ?? null,
+    key: index => Array.from(map.keys())[index] ?? null,
+    removeItem: key => {
+      map.delete(key)
+    },
+    setItem: (key, value) => {
+      map.set(key, value)
+    },
+  }
+}
+
+/** Wire the level-2 inverter the way a player would. */
+async function buildInverter(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByTestId('palette-NOT'))
+  await user.click(screen.getByLabelText('output pin A'))
+  await user.click(screen.getByLabelText('input pin G10'))
+  await user.click(screen.getByLabelText('output pin G1'))
+  await user.click(screen.getByLabelText('input pin Y'))
+}
+
+/** Wire the level-1 switch straight to the bulb. */
+async function buildDirectWire(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByLabelText('output pin A'))
+  await user.click(screen.getByLabelText('input pin Y'))
+}
 
 /* ------------------------------------------------------------------ */
 /* SpecTable — the table must report what the simulator actually said. */
@@ -172,5 +207,119 @@ describe('LevelScreen', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/loop/i)
     // Outputs read 0, so only the row expecting 0 passes.
     expect(screen.getByText('1/2 cases')).toBeInTheDocument()
+  })
+
+  it('explains a loop in plain English instead of engine jargon', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    await user.click(screen.getByTestId('palette-NOT'))
+    await user.click(screen.getByLabelText('output pin G1'))
+    await user.click(screen.getByLabelText('input pin G20'))
+    await user.click(screen.getByLabelText('output pin G2'))
+    await user.click(screen.getByLabelText('input pin G10'))
+    await user.click(screen.getByRole('button', { name: /run/i }))
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(
+      'This circuit loops back on itself, so the answer never settles. Remove one wire from the loop and try again.',
+    )
+    expect(alert).not.toHaveTextContent(/combinational/i)
+  })
+
+  it('does not create an undo step just for touching a pin', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByLabelText('output pin A'))
+    await user.click(screen.getByLabelText('output pin A'))
+
+    expect(screen.getByRole('button', { name: /undo/i })).toBeDisabled()
+  })
+
+  it('undoes a completed wire in one step and leaves the gate in place', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await buildInverter(user)
+    expect(screen.getAllByTestId('wire')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+
+    expect(screen.getAllByTestId('wire')).toHaveLength(1)
+    expect(screen.getByLabelText('gate NOT')).toBeInTheDocument()
+  })
+
+  it('shows the concept, stars and gate budget in a solved panel', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l1} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+
+    const panel = await screen.findByLabelText('Level solved')
+    expect(within(panel).getByLabelText('3 of 3 stars')).toBeInTheDocument()
+    expect(within(panel).getByText(/0 gates/)).toBeInTheDocument()
+    expect(within(panel).getByText(/par 0/i)).toBeInTheDocument()
+    expect(within(panel).getByText('A Wire')).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: /next/i })).toBeInTheDocument()
+  })
+
+  it('pulses the wires and warms the bulb before the solved panel appears', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l1} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+
+    expect(screen.getByLabelText('circuit board area')).toHaveAttribute('data-pulse', 'true')
+    expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-lit', 'true')
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
+
+    await screen.findByLabelText('Level solved')
+  })
+
+  it('dismisses the solved panel with Esc so the board can be admired', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l1} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    await screen.findByLabelText('Level solved')
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
+  })
+
+  it('calls onNext from the solved panel', async () => {
+    const user = userEvent.setup()
+    const onNext = vi.fn()
+    render(<LevelScreen level={l1} onNext={onNext} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    const panel = await screen.findByLabelText('Level solved')
+
+    await user.click(within(panel).getByRole('button', { name: /next/i }))
+
+    expect(onNext).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves the level result through the injected storage', async () => {
+    const user = userEvent.setup()
+    const storage = fakeStorage()
+    render(<LevelScreen level={l1} storage={storage} />)
+
+    await buildDirectWire(user)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    await screen.findByLabelText('Level solved')
+
+    const saved = JSON.parse(storage.getItem(PROGRESS_KEY)!)
+    expect(saved).toEqual({
+      version: 1,
+      levels: { 'light-it-up': { stars: 3, bestGates: 0 } },
+    })
   })
 })
