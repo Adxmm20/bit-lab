@@ -77,6 +77,28 @@ describe('Board wiring affordances', () => {
     expect(screen.getByLabelText('input pin G11')).toHaveAttribute('data-connectable', 'true')
   })
 
+  it('rejects the part’s own input instead of putting the wire away', async () => {
+    const dispatch = vi.fn()
+    const onWireRejected = vi.fn()
+    const user = userEvent.setup()
+    const pendingOnGate: BoardState = { ...idle, pendingWire: { node: 'g1', pin: 0 } }
+    render(
+      <Board
+        state={pendingOnGate}
+        dispatch={dispatch}
+        level={l3}
+        highlight={new Set()}
+        onWireRejected={onWireRejected}
+      />,
+    )
+
+    await user.click(screen.getByLabelText('input pin G10'))
+
+    expect(onWireRejected).toHaveBeenCalledWith(expect.stringMatching(/itself/i))
+    expect(dispatch).toHaveBeenCalledWith({ type: 'COMPLETE_WIRE', pin: { node: 'g1', pin: 0 } })
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'CANCEL_WIRE' })
+  })
+
   it('draws no rubber band without a fine pointer', () => {
     render(<Board state={pendingOnA} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
 

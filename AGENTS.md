@@ -19,7 +19,7 @@ adder assembled from chips they designed themselves.
 - **Repo:** https://github.com/Adxmm20/bit-lab (public) — `Adxmm20`
 - **Origin:** BICS 1302 Introduction to Computer Organization, IIUM — group project (20%).
   The website is the artifact; a teammate writes the report and records the video.
-- **Status:** 9 levels + sandbox, 395 tests passing, tagged `v1.1`.
+- **Status:** 9 levels + sandbox, 415 tests passing, tagged `v1.1`.
 
 The rubric rewards **technical depth** and **creativity**, not screen count. That is why
 the finale is "build an adder from a part you made" rather than another gate tutorial.
@@ -50,12 +50,12 @@ Deployment is automatic on push to `main`. There is no Vercel CLI and none is ne
 src/
   engine/        pure simulation: gates, graph/validate, evaluate, truth tables, cone
   game/          pure game logic: board reducer, chips, scoring, progress, navigation,
-                 geometry, edgeScroll, levels/
+                 geometry, edgeScroll, intro camera, levels/
   game/levels/   one file per level + index + type + sop (authoring helper)
   components/    Board, GateShape, ChipShape, Palette, Bin, SpecTable, SevenSegment, …
   screens/       TitleScreen, LevelMap, LevelScreen, Sandbox
   styles/        tokens.css — the only place hex colours may live
-  hooks/         useViewport
+  hooks/         useViewport, useBoardIntro (the level-start camera)
   App.tsx        the whole router (a Screen union) and the only localStorage writer
 ```
 
@@ -124,6 +124,12 @@ is worth reading before a big change.
 `matchMedia` — none of it works there. Any change to `Board.tsx` interaction needs a real
 browser. History: a chip/gate hit-band overlap shipped twice because tests passed.
 
+**The level-start camera is DOM-only and motion-gated.** `useBoardIntro` writes the SVG
+`viewBox` and, on phones, the board's width from a `requestAnimationFrame` loop; it never
+waits on React state except to swap the glow. Without `matchMedia` (jsdom) or with reduced
+motion it is skipped entirely, so tests see the resting board. Verify it in a browser at a
+phone width, and keep `min-width`/width handoff in `Board.tsx` in step with it.
+
 **Convert pointer coordinates with `svg.getScreenCTM().inverse()`.** Never subtract
 `getBoundingClientRect`. The board scales via viewBox and scrolls horizontally on narrow
 screens, so rect arithmetic works on a desktop window and silently breaks elsewhere.
@@ -170,7 +176,8 @@ weeks, printing a warning on every render. It reconciles by position. Key by rol
   `inputPinsOf`/`outputPinsOf` for anything rendered or wired.** A guard test holds the
   three places in agreement — do not break it.
 - **Unconnected input pins read 0** and are reported in `floating`. Two wires into one
-  input is rejected. Cycles are legal while building, blocked at evaluation.
+  input is rejected. Cycles are legal while building, blocked at evaluation. A part can
+  never wire into itself: the halo, the snap band and the reducer all refuse it.
 - **Chips always evaluate the level's verified reference circuit**, never a player's board.
   Recursion is capped at depth 4 → `CYCLE`.
 - **Stars** come from three independent booleans: solved, within par, hint-free →
@@ -211,7 +218,7 @@ logic between bars. Do not "fix" this by enlarging par without enlarging the boa
 
 ## 9. Testing notes
 
-- 395 tests in 35 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
+- 415 tests in 36 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
   covered automatically.
 - Pure logic lives in `engine/` and `game/` **specifically so it can be tested**. Keep new
   logic there rather than inside components.
