@@ -1,4 +1,4 @@
-import type { Circuit, CircuitNode, NodeId, Spec, Wire } from './types'
+import type { ChipOptions, Circuit, CircuitNode, NodeId, Spec, Wire } from './types'
 import type { SpecResult } from './truth'
 import { inputPinsOf, pinKey } from './graph'
 
@@ -27,8 +27,16 @@ export function failingOutputs(result: SpecResult, spec: Spec): string[] {
  * Walks the wires backwards, breadth first, so the result reads from the bulb
  * outwards. Nodes are visited once, which also makes a board that loops back on
  * itself safe to trace while the player is still building it.
+ *
+ * With a chip map the walk continues *through* a chip to the switches feeding
+ * its inputs; without one a chip has no enumerable pins and the walk stops at
+ * the chip.
  */
-export function backwardCone(circuit: Circuit, outputLabel: string): Set<NodeId> {
+export function backwardCone(
+  circuit: Circuit,
+  outputLabel: string,
+  opts?: ChipOptions,
+): Set<NodeId> {
   const cone = new Set<NodeId>()
   const output = circuit.nodes.find(node => node.kind === 'output' && node.label === outputLabel)
   if (!output) return cone
@@ -56,7 +64,7 @@ export function backwardCone(circuit: Circuit, outputLabel: string): Set<NodeId>
     const node = nodeById.get(id)
     if (!node) continue
 
-    for (const pin of inputPinsOf(node)) {
+    for (const pin of inputPinsOf(node, opts)) {
       for (const wire of drivers.get(pinKey(pin)) ?? []) {
         if (!cone.has(wire.from.node)) queue.push(wire.from.node)
       }
@@ -71,11 +79,16 @@ export function backwardCone(circuit: Circuit, outputLabel: string): Set<NodeId>
  * currently wrong. Derived from the player's own circuit — never compared to
  * the level's reference solution.
  */
-export function spotlight(circuit: Circuit, result: SpecResult, spec: Spec): Set<NodeId> {
+export function spotlight(
+  circuit: Circuit,
+  result: SpecResult,
+  spec: Spec,
+  opts?: ChipOptions,
+): Set<NodeId> {
   const lit = new Set<NodeId>()
 
   for (const label of failingOutputs(result, spec)) {
-    for (const id of backwardCone(circuit, label)) lit.add(id)
+    for (const id of backwardCone(circuit, label, opts)) lit.add(id)
   }
 
   return lit

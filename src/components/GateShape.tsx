@@ -11,7 +11,7 @@ export const HIT_OUT = 22
 
 const LABEL_OFFSET = 4
 
-type PinHandler = (pin: Pin, role: 'in' | 'out') => void
+export type PinHandler = (pin: Pin, role: 'in' | 'out') => void
 
 /**
  * One pin with a generous hit area. The visible dot shares the target's click
@@ -32,7 +32,7 @@ type PinTargetProps = {
   hitArea?: { x: number; y: number; width: number; height: number }
 }
 
-function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }: PinTargetProps) {
+export function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }: PinTargetProps) {
   const activate = () => onPinClick?.({ node, pin }, role)
   const stopAndActivate = (event: React.MouseEvent) => {
     event.stopPropagation()
