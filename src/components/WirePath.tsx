@@ -25,8 +25,8 @@ export function WirePath({ from, to, active, highlighted, dimmed }: WirePathProp
     <path
       d={d}
       fill="none"
-      stroke={lit ? '#fbbf24' : '#94a3b8'}
-      strokeWidth={lit ? 2.5 : 2}
+      stroke={lit ? 'var(--lab-bulb-on)' : 'var(--lab-line-strong)'}
+      strokeWidth={lit ? 2.6 : 2.4}
       strokeLinecap="round"
       className={[active ? 'wire-pulse' : '', dimmed ? 'lab-dim' : ''].filter(Boolean).join(' ') || undefined}
       data-testid="wire"

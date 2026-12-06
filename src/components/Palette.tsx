@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { GateKind } from '../engine/types'
 
 export type ChipOption = { levelId: string; title: string }
@@ -8,59 +9,105 @@ type PaletteProps = {
   chips?: ChipOption[]
   onPlace: (g: GateKind) => void
   onPlaceChip?: (levelId: string) => void
+  /** Desktop shows the palette as a left rail; touch layouts show a row. */
+  orientation?: 'row' | 'column'
+  /** The palette item currently armed for tap-to-place, if any. */
+  armed?: string | null
 }
 
-const buttonStyle = {
+const baseButton: CSSProperties = {
   padding: '8px 16px',
-  background: '#334155',
-  color: '#e2e8f0',
-  border: '1px solid #64748b',
+  background: 'var(--lab-surface)',
+  color: 'var(--lab-ink)',
+  border: '1px solid var(--lab-line-strong)',
   borderRadius: 6,
   cursor: 'pointer',
-  fontFamily: 'monospace',
+  fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,
+  whiteSpace: 'nowrap',
 }
 
-export function Palette({ gates, chips, onPlace, onPlaceChip }: PaletteProps) {
+function buttonStyle(active: boolean): CSSProperties {
+  if (!active) return baseButton
+  return {
+    ...baseButton,
+    border: '2px solid var(--lab-accent)',
+    background: 'var(--lab-surface-raised)',
+    boxShadow: '0 0 0 2px var(--lab-accent)',
+  }
+}
+
+export function Palette({
+  gates,
+  chips,
+  onPlace,
+  onPlaceChip,
+  orientation = 'row',
+  armed,
+}: PaletteProps) {
+  const column = orientation === 'column'
+
   return (
-    <div style={{ display: 'flex', gap: 8, padding: 12 }}>
-      {gates.map(g => (
-        <button
-          key={g}
-          type="button"
-          role="button"
-          data-testid={`palette-${g}`}
-          onClick={() => onPlace(g)}
-          style={buttonStyle}
-        >
-          {g.toUpperCase()}
-        </button>
-      ))}
+    <div
+      data-testid="palette"
+      data-orientation={orientation}
+      style={{
+        display: 'flex',
+        flexDirection: column ? 'column' : 'row',
+        alignItems: column ? 'stretch' : 'center',
+        gap: 8,
+        padding: 12,
+      }}
+    >
+      {gates.map(g => {
+        const active = armed === `palette-${g}`
+        return (
+          <button
+            key={g}
+            type="button"
+            role="button"
+            data-testid={`palette-${g}`}
+            aria-pressed={active}
+            onClick={() => onPlace(g)}
+            style={buttonStyle(active)}
+          >
+            {g.toUpperCase()}
+          </button>
+        )
+      })}
 
       {chips && chips.length > 0 ? (
         <div
           data-testid="palette-chips"
           style={{
             display: 'flex',
-            alignItems: 'center',
+            flexDirection: column ? 'column' : 'row',
+            alignItems: column ? 'stretch' : 'center',
             gap: 8,
-            marginLeft: 4,
-            paddingLeft: 12,
-            borderLeft: '1px solid #64748b',
+            marginLeft: column ? 0 : 4,
+            marginTop: column ? 4 : 0,
+            paddingLeft: column ? 0 : 12,
+            paddingTop: column ? 12 : 0,
+            borderLeft: column ? 'none' : '1px solid var(--lab-line-strong)',
+            borderTop: column ? '1px solid var(--lab-line-strong)' : 'none',
           }}
         >
-          {chips.map(chip => (
-            <button
-              key={chip.levelId}
-              type="button"
-              role="button"
-              data-testid={`palette-chip-${chip.levelId}`}
-              onClick={() => onPlaceChip?.(chip.levelId)}
-              style={buttonStyle}
-            >
-              {chip.title}
-            </button>
-          ))}
+          {chips.map(chip => {
+            const active = armed === `palette-chip-${chip.levelId}`
+            return (
+              <button
+                key={chip.levelId}
+                type="button"
+                role="button"
+                data-testid={`palette-chip-${chip.levelId}`}
+                aria-pressed={active}
+                onClick={() => onPlaceChip?.(chip.levelId)}
+                style={buttonStyle(active)}
+              >
+                {chip.title}
+              </button>
+            )
+          })}
         </div>
       ) : null}
     </div>

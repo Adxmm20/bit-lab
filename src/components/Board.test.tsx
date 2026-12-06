@@ -7,6 +7,7 @@ import type { BoardState } from '../game/board'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
 import { l8 } from '../game/levels/08-four-bit-adder'
+import type { Level } from '../game/levels/types'
 
 const emptyBoard: BoardState = {
   circuit: { nodes: [], wires: [] },
@@ -89,6 +90,77 @@ describe('Board', () => {
     expect(screen.getByLabelText('gate AND')).toHaveAttribute('data-dimmed', 'false')
     expect(screen.getByLabelText('gate NOT')).toHaveAttribute('data-dimmed', 'true')
     expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-dimmed', 'false')
+  })
+})
+
+describe('I/O labels', () => {
+  it('keeps the switch value inside the switch and its label above it', () => {
+    render(
+      <Board
+        state={emptyBoard}
+        dispatch={vi.fn()}
+        level={l2}
+        highlight={new Set()}
+        values={{ A: 0, Y: 0 }}
+      />,
+    )
+
+    const shape = screen.getByTestId('switch-shape-in:A')
+    const value = screen.getByTestId('switch-value-in:A')
+    const label = screen.getByTestId('switch-label-in:A')
+
+    expect(value).toHaveClass('io-value')
+    expect(label).toHaveClass('io-label')
+    expect(value).not.toBe(label)
+
+    // The name is outside the body: its baseline sits above the top edge.
+    expect(Number(label.getAttribute('y'))).toBeLessThan(Number(shape.getAttribute('y')))
+
+    // The bit is inside the body, horizontally.
+    const left = Number(shape.getAttribute('x'))
+    const right = left + Number(shape.getAttribute('width'))
+    const valueX = Number(value.getAttribute('x'))
+    expect(valueX).toBeGreaterThan(left)
+    expect(valueX).toBeLessThan(right)
+  })
+
+  it('puts the bulb label below the bulb circle', () => {
+    render(
+      <Board
+        state={emptyBoard}
+        dispatch={vi.fn()}
+        level={l2}
+        highlight={new Set()}
+        values={{ A: 0, Y: 0 }}
+      />,
+    )
+
+    const bulb = screen.getByTestId('bulb-shape-out:Y')
+    const label = screen.getByTestId('bulb-label-out:Y')
+    const bottom = Number(bulb.getAttribute('cy')) + Number(bulb.getAttribute('r'))
+
+    expect(label).toHaveClass('io-label')
+    expect(Number(label.getAttribute('y'))).toBeGreaterThan(bottom)
+  })
+
+  it('moves dense switch labels beside the body instead of stacking them', () => {
+    // A deliberately crowded column: eight inputs on a short board.
+    const dense: Level = {
+      ...l2,
+      board: { w: 720, h: 320 },
+      spec: {
+        ...l2.spec,
+        inputs: ['A0', 'A1', 'A2', 'A3', 'B0', 'B1', 'B2', 'B3'],
+        rows: [],
+      },
+    }
+    render(<Board state={emptyBoard} dispatch={vi.fn()} level={dense} highlight={new Set()} />)
+
+    const shape = screen.getByTestId('switch-shape-in:A0')
+    const label = screen.getByTestId('switch-label-in:A0')
+
+    expect(label.getAttribute('text-anchor')).toBe('end')
+    expect(Number(label.getAttribute('x'))).toBeLessThan(Number(shape.getAttribute('x')))
   })
 })
 

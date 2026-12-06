@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
-import { CHIP_STEP_X, CHIP_W, boardReducerWith, chipHeight, nextGateSlot } from '../game/board'
+import { CHIP_STEP_X, CHIP_W, GATE_W, boardReducerWith, chipHeight, nextGateSlot } from '../game/board'
 import { chipPins } from '../game/chips'
 import { chipCircuits, getLevel } from '../game/levels'
 import { evaluateSpec } from '../engine/truth'
@@ -13,7 +13,7 @@ import { resultFor } from '../game/scoring'
 import type { LevelResult } from '../game/scoring'
 import { loadProgress, mergeResult, saveProgress } from '../game/progress'
 import { nextLevel } from '../game/navigation'
-import { Board, specNodes } from '../components/Board'
+import { Board, gateHeight, specNodes } from '../components/Board'
 import { Palette } from '../components/Palette'
 import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
@@ -21,7 +21,9 @@ import { CaseTicker } from '../components/CaseTicker'
 import { ConceptCard } from '../components/ConceptCard'
 import { StarRating } from '../components/StarRating'
 import { HintButton } from '../components/HintButton'
-import type { HintTier } from '../components/HintButton'
+import { hintCopy } from '../components/hintCopy'
+import type { HintTier } from '../components/hintCopy'
+import { useViewport } from '../hooks/useViewport'
 
 type LevelScreenProps = {
   level: Level
@@ -36,6 +38,11 @@ type LevelScreenProps = {
   /** Whether a hint was already used; Reset starts a fresh, hint-free attempt. */
   hintUsed?: boolean
 }
+
+/** A palette part waiting for the player's next board tap. */
+type Armed =
+  | { kind: 'gate'; gate: GateKind }
+  | { kind: 'chip'; levelId: string }
 
 /** No spotlight is showing; a shared empty set keeps renders stable. */
 const NO_HIGHLIGHT: Set<NodeId> = new Set()
@@ -127,6 +134,7 @@ export function LevelScreen({
   storage,
   hintUsed: hintUsedInitially = false,
 }: LevelScreenProps) {
+  const viewport = useViewport()
   const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(() => zeroInputs(level))
   const [touched, setTouched] = useState(false)
@@ -139,6 +147,7 @@ export function LevelScreen({
   const [hintUsed, setHintUsed] = useState(hintUsedInitially)
   const [failingBulbs, setFailingBulbs] = useState<string[]>([])
   const [highlight, setHighlight] = useState<Set<NodeId> | null>(null)
+  const [armed, setArmed] = useState<Armed | null>(null)
   const solveTimer = useRef<number | null>(null)
 
   const result = run && run.circuit === state.circuit ? run.result : null
@@ -169,16 +178,6 @@ export function LevelScreen({
     return () => window.clearTimeout(timer)
   }, [wireMessage])
 
-  /* Esc dismisses the solved panel so the finished circuit stays on screen. */
-  useEffect(() => {
-    if (!solved) return
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setSolved(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [solved])
-
   /*
    * A spotlight describes one exact circuit. The moment the player moves,
    * adds, deletes or rewires anything, that snapshot is stale — and a freshly
@@ -192,6 +191,33 @@ export function LevelScreen({
     lastCircuit.current = state.circuit
     setHighlight(null)
   }, [state.circuit])
+
+  /*
+   * One keyboard map for the whole level: Esc backs out of the topmost thing
+   * (pending wire, solved panel, armed part) and Ctrl+Z / Cmd+Z undoes.
+   */
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        if (state.pendingWire) {
+          dispatch({ type: 'CANCEL_WIRE' })
+        } else if (solved) {
+          setSolved(null)
+        } else if (armed) {
+          setArmed(null)
+        }
+        return
+      }
+
+      if ((event.ctrlKey || event.metaKey) && (event.key === 'z' || event.key === 'Z')) {
+        event.preventDefault()
+        dispatch({ type: 'UNDO' })
+      }
+    }
+
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [state.pendingWire, solved, armed])
 
   function place(kind: GateKind) {
     const { x, y } = nextGateSlot(level.board, state.circuit.nodes, { chips: CHIPS })
@@ -213,6 +239,71 @@ export function LevelScreen({
       type: 'ADD_NODE',
       node: { id: nextChipId(state.circuit), kind: 'chip', levelId, x, y },
     })
+  }
+
+  /**
+   * On a phone the palette arms a part and the next board tap places it where
+   * the finger landed. Pointer layouts keep one-tap auto-placement.
+   */
+  function chooseGate(kind: GateKind) {
+    if (viewport !== 'phone') {
+      place(kind)
+      return
+    }
+    setArmed(current =>
+      current?.kind === 'gate' && current.gate === kind ? null : { kind: 'gate', gate: kind },
+    )
+  }
+
+  function chooseChip(levelId: string) {
+    if (viewport !== 'phone') {
+      placeChip(levelId)
+      return
+    }
+    setArmed(current =>
+      current?.kind === 'chip' && current.levelId === levelId ? null : { kind: 'chip', levelId },
+    )
+  }
+
+  /** Drop the armed part centred on a tapped board point. */
+  function placeAt(point: { x: number; y: number }) {
+    if (!armed) return
+    if (armed.kind === 'gate') {
+      const h = gateHeight(armed.gate)
+      dispatch({
+        type: 'ADD_NODE',
+        node: {
+          id: nextGateId(state.circuit),
+          kind: 'gate',
+          gate: armed.gate,
+          x: point.x - GATE_W / 2,
+          y: point.y - h / 2,
+        },
+      })
+    } else {
+      const pins = chipPins(armed.levelId)
+      const counts = { inputs: pins.inputs.length, outputs: pins.outputs.length }
+      const h = chipHeight(counts)
+      dispatch({
+        type: 'ADD_NODE',
+        node: {
+          id: nextChipId(state.circuit),
+          kind: 'chip',
+          levelId: armed.levelId,
+          x: point.x - CHIP_W / 2,
+          y: point.y - h / 2,
+        },
+      })
+    }
+    setArmed(null)
+  }
+
+  /** Keyboard equivalent of a board tap: place at the first free slot. */
+  function placeArmedInSlot() {
+    if (!armed) return
+    if (armed.kind === 'gate') place(armed.gate)
+    else placeChip(armed.levelId)
+    setArmed(null)
   }
 
   function toggleInput(label: string) {
@@ -269,6 +360,7 @@ export function LevelScreen({
     setHintUsed(false)
     setFailingBulbs([])
     setHighlight(null)
+    setArmed(null)
   }
 
   /**
@@ -314,19 +406,193 @@ export function LevelScreen({
     levelId,
     title: getLevel(levelId)?.title ?? levelId,
   }))
+  const desktop = viewport === 'desktop'
+  const phone = viewport === 'phone'
+  const hintText = hintOpen && hintTier > 0 ? hintCopy(hintTier, level, failingBulbs) : null
 
-  return (
-    <main
+  const palette = (
+    <Palette
+      gates={level.palette}
+      chips={chipOptions}
+      onPlace={chooseGate}
+      onPlaceChip={chooseChip}
+      orientation={desktop ? 'column' : 'row'}
+      armed={armed ? (armed.kind === 'gate' ? `palette-${armed.gate}` : `palette-chip-${armed.levelId}`) : null}
+    />
+  )
+
+  const boardBlock = (
+    <div style={{ minWidth: 0 }}>
+      <div
+        style={{
+          overflowX: phone ? 'auto' : 'visible',
+          touchAction: phone ? 'pan-x' : undefined,
+          paddingBottom: phone ? 4 : 0,
+        }}
+      >
+        <Board
+          state={state}
+          dispatch={dispatch}
+          level={level}
+          highlight={highlight ?? NO_HIGHLIGHT}
+          chips={CHIPS}
+          values={live}
+          onToggleInput={toggleInput}
+          onWireRejected={setWireMessage}
+          pulse={pulse}
+          onPlaceAt={armed ? placeAt : undefined}
+          onPlaceKey={armed ? placeArmedInSlot : undefined}
+          minWidth={phone ? Math.max(640, level.board.w + 80) : undefined}
+        />
+      </div>
+
+      {armed ? (
+        <p
+          role="status"
+          style={{ margin: '8px 0 0', color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)', fontSize: 13 }}
+        >
+          {armed.kind === 'gate'
+            ? `Tap the bench to place the ${armed.gate} gate.`
+            : 'Tap the bench to place the chip.'}
+        </p>
+      ) : null}
+
+      {wireMessage ? (
+        <p role="status" style={{ margin: '8px 0 0', color: 'var(--lab-accent)', fontWeight: 600 }}>
+          {`That connection isn't allowed: ${wireMessage}`}
+        </p>
+      ) : null}
+
+      {result?.error ? (
+        <p role="alert" style={{ margin: '8px 0 0', color: 'var(--lab-fail)', fontWeight: 600 }}>
+          {CYCLE_COPY}
+        </p>
+      ) : null}
+    </div>
+  )
+
+  const solvedBlock =
+    solved && result ? (
+      <section
+        aria-label="Level solved"
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 'var(--lab-space-3)',
+          background: 'var(--lab-surface)',
+          border: '1px solid var(--lab-accent)',
+          borderRadius: 'var(--lab-radius-md)',
+          padding: 'var(--lab-space-4)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 'var(--lab-space-3)',
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Solved!</h2>
+          <StarRating stars={solved.stars} />
+        </div>
+
+        <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
+          {`${solved.gates} ${solved.gates === 1 ? 'gate' : 'gates'} · par ${level.par}`}
+        </p>
+
+        <ConceptCard name={level.concept.name} body={level.concept.body} />
+
+        <div style={{ display: 'flex', gap: 'var(--lab-space-2)', justifyContent: 'flex-end' }}>
+          <button type="button" onClick={() => setSolved(null)} style={secondaryButton}>
+            Close
+          </button>
+          <button type="button" onClick={() => onNext?.(next)} style={primaryButton}>
+            {next ? 'Next' : 'Back to map'}
+          </button>
+        </div>
+      </section>
+    ) : null
+
+  /*
+   * The concept card goes above the table: level 8 has 256 cases, and the
+   * celebration must not sit at the bottom of them. The table itself is capped
+   * so a long run never turns the page into a 5000px scroll.
+   */
+  const tableBlock = result ? (
+    <section
+      aria-label="Truth table"
+      style={{
+        background: 'var(--lab-surface)',
+        border: '1px solid var(--lab-line)',
+        borderRadius: 'var(--lab-radius-md)',
+        padding: 'var(--lab-space-3)',
+        overflowX: 'auto',
+        overflowY: phone ? undefined : 'auto',
+        maxHeight: phone ? undefined : 440,
+      }}
+    >
+      <SpecTable rows={result.rows} outputs={level.spec.outputs} inputs={level.spec.inputs} />
+    </section>
+  ) : null
+
+  const specBlock = (
+    <aside
+      aria-label="Results"
       style={{
         display: 'flex',
         flexDirection: 'column',
         gap: 'var(--lab-space-4)',
-        maxWidth: 960,
+        minWidth: 0,
+      }}
+    >
+      {solvedBlock}
+      {tableBlock}
+    </aside>
+  )
+
+  const paletteBlock = phone ? (
+    <div
+      style={{
+        position: 'sticky',
+        bottom: 0,
+        zIndex: 10,
+        background: 'var(--lab-surface-raised)',
+        border: '1px solid var(--lab-line)',
+        borderRadius: 'var(--lab-radius-md)',
+        overflowX: 'auto',
+        boxShadow: '0 -6px 18px -12px rgba(60, 50, 30, 0.45)',
+      }}
+    >
+      {palette}
+    </div>
+  ) : (
+    palette
+  )
+
+  /* DOM order is visual order, so Tab follows the layout the player sees. */
+  const blocks = desktop
+    ? [paletteBlock, boardBlock, specBlock]
+    : phone
+      ? [boardBlock, specBlock, paletteBlock]
+      : [boardBlock, paletteBlock, specBlock]
+
+  return (
+    <main
+      data-viewport={viewport}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--lab-space-4)',
+        width: '100%',
+        maxWidth: desktop ? 1280 : 960,
         margin: '0 auto',
-        padding: 'var(--lab-space-5)',
+        padding: phone ? 'var(--lab-space-3)' : 'var(--lab-space-5)',
+        paddingBottom: phone ? 96 : 'var(--lab-space-5)',
         textAlign: 'left',
         color: 'var(--lab-ink)',
         fontFamily: 'var(--lab-font-sans)',
+        boxSizing: 'border-box',
       }}
     >
       <header
@@ -348,7 +614,12 @@ export function LevelScreen({
         <div
           role="group"
           aria-label="Level controls"
-          style={{ display: 'flex', alignItems: 'center', gap: 'var(--lab-space-2)' }}
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 'var(--lab-space-2)',
+          }}
         >
           {onBack ? (
             <button type="button" onClick={onBack} style={secondaryButton}>
@@ -356,6 +627,14 @@ export function LevelScreen({
             </button>
           ) : null}
           {result ? <CaseTicker passed={passed} total={total} /> : null}
+          <HintButton
+            tier={hintTier}
+            level={level}
+            failing={failingBulbs}
+            open={hintOpen}
+            showCopy={false}
+            onRequest={revealHint}
+          />
           <button type="button" onClick={runCircuit} style={primaryButton}>
             Run
           </button>
@@ -373,101 +652,33 @@ export function LevelScreen({
         </div>
       </header>
 
-      <HintButton
-        tier={hintTier}
-        level={level}
-        failing={failingBulbs}
-        open={hintOpen}
-        onRequest={revealHint}
-      />
-
-      <Palette
-        gates={level.palette}
-        chips={chipOptions}
-        onPlace={place}
-        onPlaceChip={placeChip}
-      />
-
-      <Board
-        state={state}
-        dispatch={dispatch}
-        level={level}
-        highlight={highlight ?? NO_HIGHLIGHT}
-        chips={CHIPS}
-        values={live}
-        onToggleInput={toggleInput}
-        onWireRejected={setWireMessage}
-        pulse={pulse}
-      />
-
-      {wireMessage ? (
-        <p role="status" style={{ margin: 0, color: 'var(--lab-accent)', fontWeight: 600 }}>
-          {`That connection isn't allowed: ${wireMessage}`}
+      {hintText ? (
+        <p
+          role="status"
+          style={{ margin: 0, color: 'var(--lab-ink-dim)', lineHeight: 1.5, maxWidth: 760 }}
+        >
+          {hintText}
         </p>
       ) : null}
 
-      {result?.error ? (
-        <p role="alert" style={{ margin: 0, color: 'var(--lab-fail)', fontWeight: 600 }}>
-          {CYCLE_COPY}
-        </p>
-      ) : null}
-
-      {result ? (
-        <section
-          aria-label="Truth table"
-          style={{
-            background: 'var(--lab-surface)',
-            border: '1px solid var(--lab-line)',
-            borderRadius: 'var(--lab-radius-md)',
-            padding: 'var(--lab-space-3)',
-            overflowX: 'auto',
-          }}
-        >
-          <SpecTable rows={result.rows} outputs={level.spec.outputs} />
-        </section>
-      ) : null}
-
-      {solved && result ? (
-        <section
-          aria-label="Level solved"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--lab-space-3)',
-            background: 'var(--lab-surface)',
-            border: '1px solid var(--lab-accent)',
-            borderRadius: 'var(--lab-radius-md)',
-            padding: 'var(--lab-space-4)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 'var(--lab-space-3)',
-            }}
-          >
-            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Solved!</h2>
-            <StarRating stars={solved.stars} />
-          </div>
-
-          <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
-            {`${solved.gates} ${solved.gates === 1 ? 'gate' : 'gates'} · par ${level.par}`}
-          </p>
-
-          <ConceptCard name={level.concept.name} body={level.concept.body} />
-
-          <div style={{ display: 'flex', gap: 'var(--lab-space-2)', justifyContent: 'flex-end' }}>
-            <button type="button" onClick={() => setSolved(null)} style={secondaryButton}>
-              Close
-            </button>
-            <button type="button" onClick={() => onNext?.(next)} style={primaryButton}>
-              {next ? 'Next' : 'Back to map'}
-            </button>
-          </div>
-        </section>
-      ) : null}
+      <div
+        style={
+          desktop
+            ? {
+                display: 'grid',
+                gridTemplateColumns: '150px minmax(0, 1fr) 320px',
+                gap: 'var(--lab-space-5)',
+                alignItems: 'start',
+              }
+            : {
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 'var(--lab-space-4)',
+              }
+        }
+      >
+        {blocks}
+      </div>
     </main>
   )
 }
@@ -477,7 +688,7 @@ const primaryButton = {
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-accent)',
   background: 'var(--lab-accent)',
-  color: '#0b1220',
+  color: 'var(--lab-accent-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,
   cursor: 'pointer',

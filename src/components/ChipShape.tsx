@@ -45,8 +45,8 @@ export function ChipShape({
   const outputPins = outputPinsOf(node, opts)
   const counts = { inputs: inputPins.length, outputs: outputPins.length }
   const h = chipHeight(counts)
-  const strokeColor = selected || highlight ? '#f59e0b' : '#666'
-  const strokeWidth = selected || highlight ? 3.5 : 2
+  const strokeColor = selected || highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
+  const strokeWidth = selected || highlight ? 3 : 1
   const id = node.id.toUpperCase()
 
   return (
@@ -62,6 +62,7 @@ export function ChipShape({
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
+          event.stopPropagation()
           onSelect?.(node.id)
         }
       }}
@@ -74,16 +75,17 @@ export function ChipShape({
         height={h}
         rx={10}
         ry={10}
-        fill="#1e293b"
+        fill="var(--lab-surface)"
         stroke={strokeColor}
         strokeWidth={strokeWidth}
+        className="lab-part"
       />
       <text
         x={node.x + CHIP_W / 2}
         y={node.y + h / 2}
         textAnchor="middle"
         dominantBaseline="central"
-        fill="#e2e8f0"
+        fill="var(--lab-ink)"
         fontSize={13}
         fontFamily="monospace"
         fontWeight={700}
