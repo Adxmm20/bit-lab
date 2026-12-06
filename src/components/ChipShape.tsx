@@ -1,5 +1,6 @@
 import type { ChipMap, CircuitNode } from '../engine/types'
 import { inputPinsOf, outputPinsOf } from '../engine/graph'
+import { chipPinNames } from '../game/chips'
 import { CHIP_W, chipHeight, inputHitBand, pinPoint } from '../game/board'
 import { HIT_OUT, PIN_R, PinTarget } from './GateShape'
 import type { PinHandler, PinHoverHandler, PinStateFn } from './GateShape'
@@ -23,6 +24,8 @@ type ChipShapeProps = {
   onPinClick?: PinHandler
   pinState?: PinStateFn
   onPinHover?: PinHoverHandler
+  /** Input pins with no wire, keyed `${nodeId}:${pin}`. */
+  floating?: ReadonlySet<string>
   /** The player is holding this chip. */
   dragging?: boolean
   /** The last drop was invalid: red border and a brief shake. */
@@ -53,6 +56,7 @@ export function ChipShape({
   onPinClick,
   pinState,
   onPinHover,
+  floating,
   dragging,
   invalid,
   binTarget,
@@ -61,6 +65,7 @@ export function ChipShape({
   const opts = { chips }
   const inputPins = inputPinsOf(node, opts)
   const outputPins = outputPinsOf(node, opts)
+  const names = chipPinNames(chips[node.levelId])
   const counts = { inputs: inputPins.length, outputs: outputPins.length }
   const h = chipHeight(counts)
   const strokeColor = invalid
@@ -73,9 +78,6 @@ export function ChipShape({
 
   return (
     <g
-      role="button"
-      aria-label={`chip ${title}`}
-      tabIndex={0}
       data-testid={`chip-${node.id}`}
       data-dimmed={dimmed ? 'true' : 'false'}
       className={[
@@ -93,13 +95,6 @@ export function ChipShape({
       }}
       onPointerDown={onDragStart}
       onClick={() => (onBodyClick ? onBodyClick() : onSelect?.(node.id))}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          event.stopPropagation()
-          onSelect?.(node.id)
-        }
-      }}
     >
       {/* Chip body: wider than a gate, with a heavier outline. */}
       <rect
@@ -113,6 +108,17 @@ export function ChipShape({
         stroke={strokeColor}
         strokeWidth={strokeWidth}
         className="lab-part"
+        role="button"
+        tabIndex={0}
+        aria-label={`chip ${title}`}
+        data-dimmed={dimmed ? 'true' : 'false'}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            event.stopPropagation()
+            onSelect?.(node.id)
+          }
+        }}
       />
       <text
         x={node.x + CHIP_W / 2}
@@ -123,33 +129,49 @@ export function ChipShape({
         fontSize={13}
         fontFamily="monospace"
         fontWeight={700}
+        style={{ pointerEvents: 'none' }}
       >
         {title}
       </text>
 
-      {/* Input pins down the left edge, each with its own band. */}
+      {/* Input pins down the left edge, each with its own band and its name. */}
       {inputPins.map((pin, ordinal) => {
         const point = pinPoint(node, pin.pin, 'in', counts)
         const band = inputHitBand(ordinal, counts.inputs, h)
         return (
-          <PinTarget
-            key={`in-${pin.pin}`}
-            node={node.id}
-            pin={pin.pin}
-            role="in"
-            x={point.x}
-            y={point.y}
-            label={`input pin ${id}${ordinal}`}
-            onPinClick={onPinClick}
-            pinState={pinState}
-            onHover={onPinHover}
-            hitArea={{
-              x: point.x - HIT_OUT,
-              y: node.y + band.top,
-              width: HIT_OUT + PIN_R,
-              height: band.height,
-            }}
-          />
+          <g key={`in-${pin.pin}`}>
+            <text
+              x={point.x + 10}
+              y={point.y}
+              textAnchor="start"
+              dominantBaseline="central"
+              fill="var(--lab-ink-dim)"
+              fontSize={10}
+              fontFamily="monospace"
+              style={{ pointerEvents: 'none' }}
+              data-testid={`chip-pin-name-in-${node.id}-${pin.pin}`}
+            >
+              {names.inputs[ordinal] ?? pin.pin}
+            </text>
+            <PinTarget
+              node={node.id}
+              pin={pin.pin}
+              role="in"
+              x={point.x}
+              y={point.y}
+              label={`input pin ${id}${pin.pin}`}
+              onPinClick={onPinClick}
+              pinState={pinState}
+              onHover={onPinHover}
+              hollow={floating?.has(`${node.id}:${pin.pin}`)}
+              hitArea={{
+                x: point.x - HIT_OUT,
+                y: node.y + band.top,
+                width: HIT_OUT + PIN_R,
+                height: band.height,
+              }}
+            />
+          </g>
         )
       })}
 
@@ -158,24 +180,38 @@ export function ChipShape({
         const point = pinPoint(node, pin.pin, 'out', counts)
         const band = inputHitBand(ordinal, counts.outputs, h)
         return (
-          <PinTarget
-            key={`out-${pin.pin}`}
-            node={node.id}
-            pin={pin.pin}
-            role="out"
-            x={point.x}
-            y={point.y}
-            label={`output pin ${id}${ordinal}`}
-            onPinClick={onPinClick}
-            pinState={pinState}
-            onHover={onPinHover}
-            hitArea={{
-              x: point.x - PIN_R,
-              y: node.y + band.top,
-              width: HIT_OUT + PIN_R,
-              height: band.height,
-            }}
-          />
+          <g key={`out-${pin.pin}`}>
+            <text
+              x={point.x - 10}
+              y={point.y}
+              textAnchor="end"
+              dominantBaseline="central"
+              fill="var(--lab-ink-dim)"
+              fontSize={10}
+              fontFamily="monospace"
+              style={{ pointerEvents: 'none' }}
+              data-testid={`chip-pin-name-out-${node.id}-${pin.pin}`}
+            >
+              {names.outputs[ordinal] ?? pin.pin}
+            </text>
+            <PinTarget
+              node={node.id}
+              pin={pin.pin}
+              role="out"
+              x={point.x}
+              y={point.y}
+              label={`output pin ${id}${pin.pin}`}
+              onPinClick={onPinClick}
+              pinState={pinState}
+              onHover={onPinHover}
+              hitArea={{
+                x: point.x - PIN_R,
+                y: node.y + band.top,
+                width: HIT_OUT + PIN_R,
+                height: band.height,
+              }}
+            />
+          </g>
         )
       })}
     </g>

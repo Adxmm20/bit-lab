@@ -63,7 +63,7 @@ describe('Board', () => {
 
     expect(screen.getByLabelText('chip Full Adder')).toBeInTheDocument()
     expect(screen.getByLabelText('input pin C12')).toBeInTheDocument()
-    expect(screen.getByLabelText('output pin C11')).toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C13')).toBeInTheDocument()
   })
 
   it('dims everything outside the spotlight', () => {

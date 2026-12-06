@@ -5,6 +5,7 @@ import { HintButton } from './HintButton'
 import { LevelScreen } from '../screens/LevelScreen'
 import { l1 } from '../game/levels/01-light-it-up'
 import { l3 } from '../game/levels/03-only-when-both'
+import { l8 } from '../game/levels/08-four-bit-adder'
 
 type User = ReturnType<typeof userEvent.setup>
 
@@ -56,7 +57,14 @@ describe('HintButton', () => {
 
     const copy = screen.getByRole('status')
     expect(copy).toHaveTextContent(/bulb Y/i)
+    expect(copy).toHaveTextContent(/switch/i)
     expect(copy.textContent).not.toMatch(/cone|node|subgraph/i)
+  })
+
+  it('calls a chip budget a chip budget', () => {
+    render(<HintButton tier={3} level={l8} onRequest={vi.fn()} />)
+
+    expect(screen.getByText('This can be done with 4 chips.')).toBeInTheDocument()
   })
 
   it('gives the gate budget at tier three and then stops offering hints', () => {

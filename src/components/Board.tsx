@@ -10,6 +10,7 @@ import { gateInputCount } from '../engine/gates'
 import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import { getLevel } from '../game/levels'
+import { chipPinNames } from '../game/chips'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
 import type { IOLabelSide, PinState } from './GateShape'
 import { ChipShape } from './ChipShape'
@@ -47,7 +48,7 @@ const EDGE_SCROLL_MAX = 14
 const FINE_POINTER_QUERY = '(pointer: fine)'
 
 /** A gate or chip body: the only things a press may drag. */
-const DRAG_HANDLE = 'g[aria-label^="gate "], g[aria-label^="chip "]'
+const DRAG_HANDLE = '[aria-label^="gate "], [aria-label^="chip "]'
 /** A pin's hit target, which owns the touch: a tap there wires, never drags. */
 const PIN_TARGET = '[data-testid^="pin-"]'
 
@@ -188,6 +189,8 @@ type BoardProps = {
   chips?: ChipMap
   /** Live values by label: switch states for inputs, simulated bits for bulbs. */
   values?: Record<string, Bit>
+  /** Input pins with no wire, as reported by the evaluator. */
+  floating?: Pin[]
   /** Called when the player clicks a switch body. */
   onToggleInput?: (label: string) => void
   /** Called with a player-facing reason when a wire cannot be completed. */
@@ -220,6 +223,52 @@ function chipContext(chips: ChipMap | undefined, levelId: string): ChipMap {
   if (chips?.[levelId]) return chips
   const reference = getLevel(levelId)?.reference
   return reference ? { ...(chips ?? {}), [levelId]: reference } : (chips ?? {})
+}
+
+/** Player-facing name of one pin, used by the floating note. */
+function pinPlayerName(node: CircuitNode, pin: number, chips?: ChipMap): string {
+  if (node.kind === 'chip') {
+    const context = chipContext(chips, node.levelId)
+    return chipPinNames(context[node.levelId]).inputs[pin] ?? `input ${pin + 1}`
+  }
+  if (node.kind === 'gate') return `${node.gate} input ${pin + 1}`
+  return node.label
+}
+
+/**
+ * One line naming every unconnected gate or chip input. A bulb with no wire is
+ * already an X in the table, so it is left out: this note is for the parts that
+ * silently read 0 while the player is mid-build.
+ */
+function floatingNoteFor(
+  floating: Pin[],
+  nodes: Map<NodeId, CircuitNode>,
+  chips?: ChipMap,
+): string | null {
+  const names: string[] = []
+  for (const pin of floating) {
+    const node = nodes.get(pin.node)
+    if (!node || (node.kind !== 'gate' && node.kind !== 'chip')) continue
+    names.push(pinPlayerName(node, pin.pin, chips))
+  }
+
+  const unique = [...new Set(names)]
+  if (unique.length === 0) return null
+  const list =
+    unique.length === 1
+      ? unique[0]
+      : unique.length === 2
+        ? `${unique[0]} and ${unique[1]}`
+        : `${unique.slice(0, -1).join(', ')} and ${unique[unique.length - 1]}`
+  return `${list} ${unique.length === 1 ? 'is' : 'are'} floating — reading 0.`
+}
+
+/** The accessible name spoken while wiring, matching the on-screen pin labels. */
+function spokenPin(node: CircuitNode | undefined, pin: number, role: 'in' | 'out'): string {
+  if (node?.kind === 'input') return `output pin ${node.label}`
+  if (node?.kind === 'output') return `input pin ${node.label}`
+  const roleName = role === 'in' ? 'input' : 'output'
+  return `${roleName} pin ${(node?.id ?? 'unknown').toUpperCase()}${pin}`
 }
 
 /** Pin endpoint for a node, passing chip counts only where the type requires it. */
@@ -315,6 +364,7 @@ export function Board({
   highlight,
   chips,
   values,
+  floating,
   onToggleInput,
   onWireRejected,
   pulse,
@@ -354,6 +404,8 @@ export function Board({
   const [hoverPin, setHoverPin] = useState<Pin | null>(null)
   const [cursor, setCursor] = useState<Point | null>(null)
   const [snapPin, setSnapPin] = useState<Pin | null>(null)
+  /* Spoken feedback for the pin the player just pressed. */
+  const [announcement, setAnnouncement] = useState('')
 
   const dragRef = useRef<Drag | null>(null)
   const [liveDrag, setLiveDrag] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -465,14 +517,24 @@ export function Board({
     return () => board.removeEventListener('touchstart', onTouchStart)
   }, [])
 
-  /* Build a lookup from node id → node for wire endpoint resolution. */
+  /** Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
   for (const n of state.circuit.nodes) {
     nodeMap.set(n.id, n)
   }
+  /* Spec switches/bulbs are always drawn, even if a fixture omits them. */
+  const specNodeIndex = new Map<NodeId, CircuitNode>()
+  for (const i of inputs) {
+    specNodeIndex.set(i.id, { id: i.id, kind: 'input', label: i.label, x: i.x, y: i.y })
+  }
+  for (const o of outputs) {
+    specNodeIndex.set(o.id, { id: o.id, kind: 'output', label: o.label, x: o.x, y: o.y })
+  }
 
   /** Inputs that already have a driver cannot take another wire. */
   const drivenInputs = new Set(state.circuit.wires.map(wire => `${wire.to.node}:${wire.to.pin}`))
+  const floatingSet = new Set((floating ?? []).map(pin => `${pin.node}:${pin.pin}`))
+  const floatingNote = floatingNoteFor(floating ?? [], nodeMap, chips)
 
   useEffect(() => {
     return () => {
@@ -488,17 +550,22 @@ export function Board({
    */
   function handlePin(pin: Pin, role: 'in' | 'out') {
     const pending = state.pendingWire
+    const node = nodeMap.get(pin.node) ?? specNodeIndex.get(pin.node)
+    const label = spokenPin(node, pin.pin, role)
 
     if (!pending) {
       if (role === 'out') {
         dispatch({ type: 'BEGIN_WIRE', pin })
+        setAnnouncement(`${label} selected. Choose an input pin to wire it to.`)
         if (directManipulation) {
           const at = pointOfPin(pin, 'out')
           if (at) setCursor(at)
           setSnapPin(null)
         }
       } else {
-        onWireRejected?.('Start a wire from an output pin, then click where it should go.')
+        const message = 'Start a wire from an output pin, then click where it should go.'
+        onWireRejected?.(message)
+        setAnnouncement(`That is an input pin. ${message}`)
       }
       return
     }
@@ -506,12 +573,19 @@ export function Board({
     if (pending.node === pin.node && pending.pin === pin.pin) {
       dispatch({ type: 'CANCEL_WIRE' })
       clearPointer()
+      setAnnouncement(`${label} released. The wire was cancelled.`)
       return
     }
 
     const error = wireError(state, pin, chips)
-    if (error) onWireRejected?.(playerWireMessage(error))
-    else clearPointer()
+    if (error) {
+      const message = playerWireMessage(error)
+      onWireRejected?.(message)
+      setAnnouncement(`Wire not made: ${message}`)
+    } else {
+      clearPointer()
+      setAnnouncement(`${label} connected.`)
+    }
     dispatch({ type: 'COMPLETE_WIRE', pin })
   }
 
@@ -848,6 +922,7 @@ export function Board({
     <div
       ref={boardRef}
       tabIndex={0}
+      role="group"
       aria-label="circuit board area"
       data-pulse={pulse ? 'true' : 'false'}
       onKeyDown={handleBoardKey}
@@ -865,7 +940,7 @@ export function Board({
         ref={svgRef}
         viewBox={`${sx} ${sy} ${sw} ${sh}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
-        role="img"
+        role="group"
         aria-label="circuit board"
         onPointerMove={directManipulation ? handlePointerMove : undefined}
         onPointerLeave={directManipulation ? handlePointerLeave : undefined}
@@ -947,6 +1022,7 @@ export function Board({
             highlight={highlight.has(out.id)}
             dimmed={spotlightOn && !highlight.has(out.id)}
             lit={values?.[out.label] === 1}
+            floating={floatingSet.has(`${out.id}:0`)}
             onPinClick={handlePin}
             pinState={pinStateOf}
             onPinHover={directManipulation ? handlePinHover : undefined}
@@ -987,6 +1063,7 @@ export function Board({
                   onPinClick={handlePin}
                   pinState={pinStateOf}
                   onPinHover={directManipulation ? handlePinHover : undefined}
+                  floating={floatingSet}
                   dragging={dragging}
                   invalid={invalid}
                   binTarget={dragging && overBin}
@@ -1014,6 +1091,7 @@ export function Board({
                 onPinClick={handlePin}
                 pinState={pinStateOf}
                 onPinHover={directManipulation ? handlePinHover : undefined}
+                floating={floatingSet}
                 dragging={dragging}
                 invalid={invalid}
                 binTarget={dragging && overBin}
@@ -1022,6 +1100,31 @@ export function Board({
             )
           })}
       </svg>
+
+      {floatingNote ? (
+        <p
+          data-testid="floating-note"
+          style={{
+            margin: 0,
+            padding: '6px 10px 8px',
+            color: 'var(--lab-ink-dim)',
+            fontFamily: 'var(--lab-font-mono)',
+            fontSize: 12,
+            borderTop: '1px solid var(--lab-line)',
+          }}
+        >
+          {floatingNote}
+        </p>
+      ) : null}
+
+      {/* The promised announcement for the pin just pressed. */}
+      <p
+        className="lab-sr-only"
+        aria-live="polite"
+        data-testid="pin-announcement"
+      >
+        {announcement}
+      </p>
 
       {/*
         Edge-scroll hint. Positioned over the scrollport from the drag loop, so

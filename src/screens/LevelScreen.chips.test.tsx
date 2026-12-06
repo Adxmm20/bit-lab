@@ -13,7 +13,8 @@ type Box = { x: number; y: number; w: number; h: number }
 
 /** Read a node's body box from its rendered SVG. */
 function bodyBox(node: Element): Box {
-  const rect = node.querySelector('rect')
+  const rect =
+    node.tagName.toLowerCase() === 'rect' ? node : node.querySelector('rect')
   if (!rect) throw new Error('node has no body rect')
   return {
     x: Number(rect.getAttribute('x')),
@@ -34,13 +35,12 @@ function boxesIntersect(a: Box, b: Box): boolean {
 
 
 /**
- * A chip's aria-label names its role and its place in the chip's own pin list:
- * `input pin C10` is the first input of chip c1, `output pin C11` its second
- * output. The external pin numbers used for wiring are inputs 0..n-1 then
- * outputs n..n+m-1; this helper only names the pin on screen.
+ * A chip's aria-label names its role and its external pin number: a full adder
+ * has inputs at pins 0, 1, 2 and outputs at pins 3, 4. The number is the same
+ * one `inputPinsOf`/`outputPinsOf` report and `wireError` accepts.
  */
-function chipPin(chip: number, role: 'in' | 'out', ordinal: number): string {
-  return `${role === 'in' ? 'input' : 'output'} pin C${chip}${ordinal}`
+function chipPin(chip: number, role: 'in' | 'out', pin: number): string {
+  return `${role === 'in' ? 'input' : 'output'} pin C${chip}${pin}`
 }
 
 async function wire(user: User, from: string, to: string) {
@@ -63,14 +63,14 @@ async function buildFourBitAdder(user: User) {
   for (let column = 1; column <= 4; column++) {
     await wire(user, `output pin A${column - 1}`, chipPin(column, 'in', 0))
     await wire(user, `output pin B${column - 1}`, chipPin(column, 'in', 1))
-    await wire(user, chipPin(column, 'out', 0), `input pin S${column - 1}`)
+    await wire(user, chipPin(column, 'out', 3), `input pin S${column - 1}`)
   }
 
   for (let column = 1; column <= 3; column++) {
-    await wire(user, chipPin(column, 'out', 1), chipPin(column + 1, 'in', 2))
+    await wire(user, chipPin(column, 'out', 4), chipPin(column + 1, 'in', 2))
   }
 
-  await wire(user, chipPin(4, 'out', 1), 'input pin Cout')
+  await wire(user, chipPin(4, 'out', 4), 'input pin Cout')
 }
 
 describe('LevelScreen with chips', () => {
@@ -89,7 +89,33 @@ describe('LevelScreen with chips', () => {
     expect(screen.getByLabelText('chip Full Adder')).toBeInTheDocument()
     expect(screen.getByLabelText('input pin C10')).toBeInTheDocument()
     expect(screen.getByLabelText('input pin C12')).toBeInTheDocument()
-    expect(screen.getByLabelText('output pin C11')).toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C13')).toBeInTheDocument()
+
+    // The pin names are the ones the player learned in level 7.
+    for (const [testId, name] of [
+      ['chip-pin-name-in-c1-0', 'A'],
+      ['chip-pin-name-in-c1-1', 'B'],
+      ['chip-pin-name-in-c1-2', 'Cin'],
+      ['chip-pin-name-out-c1-3', 'S'],
+      ['chip-pin-name-out-c1-4', 'Cout'],
+    ] as const) {
+      expect(screen.getByTestId(testId)).toHaveTextContent(name)
+    }
+  })
+
+  it('draws an unconnected chip input hollow and names it in one board note', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l8} />)
+
+    await user.click(screen.getByRole('button', { name: 'Full Adder' }))
+    await wire(user, 'output pin A0', 'input pin C10')
+
+    expect(screen.getByTestId('pin-dot-c1-in-0')).toHaveAttribute('data-hollow', 'false')
+    expect(screen.getByTestId('pin-dot-c1-in-1')).toHaveAttribute('data-hollow', 'true')
+    expect(screen.getByTestId('pin-dot-c1-in-2')).toHaveAttribute('data-hollow', 'true')
+    expect(screen.getByTestId('floating-note')).toHaveTextContent(
+      'B and Cin are floating — reading 0.',
+    )
   })
 
   it('evaluates a chip board with the chip map: 256/256 cases', async () => {
@@ -103,6 +129,7 @@ describe('LevelScreen with chips', () => {
     const panel = await screen.findByLabelText('Level solved')
     expect(within(panel).getByLabelText('3 of 3 stars')).toBeInTheDocument()
     expect(within(panel).getByText('Chip')).toBeInTheDocument()
+    expect(within(panel).getByText('4 chips · par 4')).toBeInTheDocument()
   }, 20000)
 
   it('lights the chip and the switches feeding it in the hint spotlight', async () => {
@@ -111,7 +138,7 @@ describe('LevelScreen with chips', () => {
 
     await user.click(screen.getByRole('button', { name: 'Full Adder' }))
     await wire(user, 'output pin A0', 'input pin C10')
-    await wire(user, 'output pin C10', 'input pin S0')
+    await wire(user, 'output pin C13', 'input pin S0')
 
     // Tier 1 opens the hint; tier 2 computes the spotlight for this board.
     await user.click(screen.getByRole('button', { name: 'Hint' }))
@@ -159,7 +186,7 @@ describe('LevelScreen with chips', () => {
 
     // Chip4's S output is external pin 3. If a gate's input band sits on top
     // of that dot, this click would start a wire from the gate's input instead.
-    await user.click(screen.getByLabelText(chipPin(4, 'out', 0)))
+    await user.click(screen.getByLabelText(chipPin(4, 'out', 3)))
     await user.click(screen.getByLabelText('input pin S0'))
 
     expect(screen.getAllByTestId('wire')).toHaveLength(1)

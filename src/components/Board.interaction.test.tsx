@@ -364,6 +364,47 @@ describe('Board wire rejection copy', () => {
 })
 
 /* ------------------------------------------------------------------ */
+/* Accessibility: the board is a group of real controls, not one image. */
+/* ------------------------------------------------------------------ */
+
+describe('Board accessibility', () => {
+  it('exposes the board and its pins instead of presenting them as one image', () => {
+    render(<Board state={withGate} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+
+    expect(screen.getByRole('group', { name: 'circuit board' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'circuit board' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('output pin A')).toHaveAttribute('role', 'button')
+    expect(screen.getByLabelText('input pin G0')).toHaveAttribute('role', 'button')
+  })
+
+  it('never nests a pin button inside the gate body button', () => {
+    render(<Board state={withGate} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+
+    const body = screen.getByLabelText('gate AND')
+    expect(body).toHaveAttribute('role', 'button')
+    expect(body.querySelectorAll('[role="button"]')).toHaveLength(0)
+  })
+
+  it('announces the pin the player selects', async () => {
+    const user = userEvent.setup()
+    render(
+      <Board
+        state={withGate}
+        dispatch={vi.fn()}
+        level={l3}
+        highlight={new Set()}
+      />,
+    )
+
+    await user.click(screen.getByLabelText('output pin A'))
+
+    const live = screen.getByTestId('pin-announcement')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toHaveTextContent('output pin A selected')
+  })
+})
+
+/* ------------------------------------------------------------------ */
 /* Task 13 fix — pin 0 must not sit under pin 1's hit target.         */
 /* ------------------------------------------------------------------ */
 

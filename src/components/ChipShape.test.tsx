@@ -28,15 +28,22 @@ function bandOf(el: Element) {
 }
 
 describe('ChipShape', () => {
-  it('renders a chip with its title and declared pins', () => {
+  it('renders a chip with its title, declared pins and pin names', () => {
     renderChip()
 
     expect(screen.getByText('Full Adder')).toBeInTheDocument()
     expect(screen.getByLabelText('input pin C0')).toBeInTheDocument()
     expect(screen.getByLabelText('input pin C1')).toBeInTheDocument()
     expect(screen.getByLabelText('input pin C2')).toBeInTheDocument()
-    expect(screen.getByLabelText('output pin C0')).toBeInTheDocument()
-    expect(screen.getByLabelText('output pin C1')).toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C3')).toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C4')).toBeInTheDocument()
+
+    // The names beside the pins come from the chip's level spec.
+    expect(screen.getByTestId('chip-pin-name-in-C-0')).toHaveTextContent('A')
+    expect(screen.getByTestId('chip-pin-name-in-C-1')).toHaveTextContent('B')
+    expect(screen.getByTestId('chip-pin-name-in-C-2')).toHaveTextContent('Cin')
+    expect(screen.getByTestId('chip-pin-name-out-C-3')).toHaveTextContent('S')
+    expect(screen.getByTestId('chip-pin-name-out-C-4')).toHaveTextContent('Cout')
   })
 
   it('wires the exact pins inputPinsOf and outputPinsOf report', async () => {
@@ -59,13 +66,13 @@ describe('ChipShape', () => {
       { node: 'C', pin: 4 },
     ])
 
-    for (let ordinal = 0; ordinal < inputs.length; ordinal++) {
-      await user.click(screen.getByLabelText(`input pin C${ordinal}`))
-      expect(onPinClick).toHaveBeenLastCalledWith(inputs[ordinal], 'in')
+    for (const input of inputs) {
+      await user.click(screen.getByLabelText(`input pin C${input.pin}`))
+      expect(onPinClick).toHaveBeenLastCalledWith(input, 'in')
     }
-    for (let ordinal = 0; ordinal < outputs.length; ordinal++) {
-      await user.click(screen.getByLabelText(`output pin C${ordinal}`))
-      expect(onPinClick).toHaveBeenLastCalledWith(outputs[ordinal], 'out')
+    for (const output of outputs) {
+      await user.click(screen.getByLabelText(`output pin C${output.pin}`))
+      expect(onPinClick).toHaveBeenLastCalledWith(output, 'out')
     }
   })
 
@@ -94,8 +101,8 @@ describe('ChipShape', () => {
 
     expect(screen.getByLabelText('input pin C3')).toBeInTheDocument()
     expect(screen.queryByLabelText('input pin C4')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('output pin C0')).toBeInTheDocument()
-    expect(screen.queryByLabelText('output pin C1')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C4')).toBeInTheDocument()
+    expect(screen.queryByLabelText('output pin C5')).not.toBeInTheDocument()
   })
 
   it('gives every pin a non-overlapping hit band of at least 40px', () => {
@@ -137,7 +144,7 @@ describe('ChipShape', () => {
     const user = userEvent.setup()
     renderChip({ onPinClick })
 
-    screen.getByLabelText('output pin C0').focus()
+    screen.getByLabelText('output pin C3').focus()
     await user.keyboard('{Enter}')
 
     expect(onPinClick).toHaveBeenCalledWith({ node: 'C', pin: 3 }, 'out')
