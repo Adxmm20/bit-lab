@@ -170,6 +170,50 @@ describe('LevelScreen hints', () => {
     expect(document.querySelectorAll('[data-dimmed="true"]')).toHaveLength(0)
   })
 
+  it('keeps the tier-one nudge on screen while the player edits the board', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l3} />)
+
+    await user.click(hintButton())
+    expect(screen.getByText(l3.hint)).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('palette-AND'))
+
+    expect(screen.getByText(l3.hint)).toBeInTheDocument()
+  })
+
+  it('re-lights the spotlight when Hint is pressed after an edit', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l3} />)
+
+    await buildHalfWiredAnd(user)
+    await user.click(hintButton())
+    await user.click(hintButton())
+    expect(document.querySelectorAll('[data-dimmed="true"]').length).toBeGreaterThan(0)
+
+    await user.click(screen.getByTestId('palette-AND'))
+    expect(document.querySelectorAll('[data-dimmed="true"]')).toHaveLength(0)
+
+    await user.click(hintButton())
+
+    expect(document.querySelectorAll('[data-dimmed="true"]').length).toBeGreaterThan(0)
+    expect(screen.queryByText('This can be done with 1 gate.')).not.toBeInTheDocument()
+  })
+
+  it('keeps the tier-three budget on screen while the player edits the board', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l3} />)
+
+    await user.click(hintButton())
+    await user.click(hintButton())
+    await user.click(hintButton())
+    expect(screen.getByText('This can be done with 1 gate.')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('palette-AND'))
+
+    expect(screen.getByText('This can be done with 1 gate.')).toBeInTheDocument()
+  })
+
   it('dims without moving a single wire', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
