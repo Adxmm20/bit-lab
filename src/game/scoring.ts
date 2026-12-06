@@ -8,7 +8,8 @@ export type LevelResult = {
   solved: boolean
   withinPar: boolean
   hintFree: boolean
-  stars: 1 | 2 | 3
+  /** Zero stars for an unsolved run; 1-3 only once the spec passes. */
+  stars: 0 | 1 | 2 | 3
   gates: number
 }
 
@@ -32,13 +33,14 @@ export function resultFor(
   const gates = gateCount(circuit)
   const withinPar = gates <= level.par
   const hintFree = !hintUsed
+  const solved = spec.allPass
 
   return {
     levelId: level.id,
-    solved: spec.allPass,
+    solved,
     withinPar,
     hintFree,
-    stars: starsFor({ withinPar, hintFree }),
+    stars: solved ? starsFor({ withinPar, hintFree }) : 0,
     gates,
   }
 }

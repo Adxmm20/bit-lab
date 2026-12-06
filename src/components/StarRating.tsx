@@ -7,6 +7,7 @@ const MAX_STARS = 3
 /** Filled and empty stars, labelled so the score is never colour-only. */
 export function StarRating({ stars }: StarRatingProps) {
   const filled = Math.max(0, Math.min(MAX_STARS, Math.round(stars)))
+  if (filled === 0) return null
 
   return (
     <span

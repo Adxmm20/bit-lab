@@ -249,41 +249,19 @@ type BulbNodeProps = {
   y: number
   highlight?: boolean
   lit?: boolean
-  selected?: boolean
-  onSelect?: (id: string) => void
   onPinClick?: PinHandler
 }
 
-export function BulbNode({
-  id,
-  label,
-  x,
-  y,
-  highlight,
-  lit,
-  selected,
-  onSelect,
-  onPinClick,
-}: BulbNodeProps) {
-  const strokeColor = selected || highlight ? '#f59e0b' : '#666'
+/**
+ * A bulb is level furniture: it never selects and never deletes. Only its
+ * input pin is interactive, so a stray Delete cannot remove the level output.
+ */
+export function BulbNode({ id, label, x, y, highlight, lit, onPinClick }: BulbNodeProps) {
+  const strokeColor = highlight ? '#f59e0b' : '#666'
   const inputPt = pinPoint({ id, kind: 'output', label, x, y }, 0, 'in')
 
   return (
-    <g
-      role="button"
-      aria-label={`bulb ${label}`}
-      data-testid={`bulb-${id}`}
-      data-lit={lit ? 'true' : 'false'}
-      tabIndex={0}
-      style={{ cursor: 'pointer' }}
-      onClick={() => onSelect?.(id)}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onSelect?.(id)
-        }
-      }}
-    >
+    <g aria-label={`bulb ${label}`} data-testid={`bulb-${id}`} data-lit={lit ? 'true' : 'false'}>
       {/* Input pin */}
       <PinTarget
         node={id}
@@ -312,7 +290,7 @@ export function BulbNode({
         r={NODE_H / 2 - 2}
         fill={lit ? '#fbbf24' : '#1e293b'}
         stroke={strokeColor}
-        strokeWidth={selected || highlight ? 3 : 1.5}
+        strokeWidth={highlight ? 3 : 1.5}
       />
     </g>
   )

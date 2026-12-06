@@ -170,6 +170,31 @@ describe('MOVE_NODE', () => {
   })
 })
 
+/* ---------- SELECT_NODE ---------- */
+
+describe('SELECT_NODE', () => {
+  it('sets selected without touching the circuit or adding history', () => {
+    const s = boardReducer(withWires, { type: 'SELECT_NODE', id: 'n1' })
+    expect(s.selected).toBe('n1')
+    expect(s.circuit).toBe(withWires.circuit)
+    expect(s.history).toBe(withWires.history)
+  })
+
+  it('never re-snaps an off-grid node position', () => {
+    const offGrid: BoardState = {
+      circuit: {
+        nodes: [{ id: 'g', kind: 'gate', gate: 'AND', x: 216, y: 140 }],
+        wires: [],
+      },
+      pendingWire: null,
+      selected: null,
+      history: [],
+    }
+    const s = boardReducer(offGrid, { type: 'SELECT_NODE', id: 'g' })
+    expect(s.circuit.nodes[0]).toEqual({ id: 'g', kind: 'gate', gate: 'AND', x: 216, y: 140 })
+  })
+})
+
 /* ---------- DELETE_NODE ---------- */
 
 describe('DELETE_NODE', () => {
@@ -321,6 +346,12 @@ describe('UNDO', () => {
     expect(s.history).toHaveLength(0)
   })
 
+  it('clears the selection', () => {
+    const added = boardReducer(empty, { type: 'ADD_NODE', node: n1 })
+    const selected = boardReducer(added, { type: 'SELECT_NODE', id: 'n1' })
+    expect(boardReducer(selected, { type: 'UNDO' }).selected).toBeNull()
+  })
+
   it('caps history at 50 entries', () => {
     let state = empty
     const node: CircuitNode = { id: 'n', kind: 'input', label: 'X', x: 24, y: 24 }
@@ -347,9 +378,11 @@ describe('RESET', () => {
       type: 'BEGIN_WIRE',
       pin: { node: 'n1', pin: 0 },
     })
-    const s = boardReducer(withWire, { type: 'RESET', circuit: fresh })
+    const withSelection = boardReducer(withWire, { type: 'SELECT_NODE', id: 'n1' })
+    const s = boardReducer(withSelection, { type: 'RESET', circuit: fresh })
     expect(s.circuit).toEqual(fresh)
     expect(s.pendingWire).toBeNull()
+    expect(s.selected).toBeNull()
     expect(s.history).toHaveLength(0)
   })
 })

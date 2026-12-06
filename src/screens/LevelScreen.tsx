@@ -77,18 +77,14 @@ function circuitUnchanged(a: Circuit, b: Circuit): boolean {
 }
 
 /**
- * Undo is about the circuit, not about UI state. Touching a pin or selecting a
- * node does not alter the circuit, so it must not become an undo step. The
- * reducer stays untouched; this wrapper filters history at the point of use.
+ * Undo is about the circuit, not about UI state. Touching a pin does not alter
+ * the circuit, so it must not become an undo step. The reducer stays untouched;
+ * this wrapper filters history at the point of use.
  */
 function interactiveReducer(state: BoardState, action: BoardAction): BoardState {
   const next = boardReducer(state, action)
 
-  if (
-    action.type === 'BEGIN_WIRE' ||
-    action.type === 'CANCEL_WIRE' ||
-    action.type === 'SET_INPUT'
-  ) {
+  if (action.type === 'BEGIN_WIRE' || action.type === 'CANCEL_WIRE') {
     return { ...next, history: state.history }
   }
 

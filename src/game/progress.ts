@@ -57,6 +57,9 @@ export function saveProgress(storage: Storage, progress: Progress): void {
 
 /** Keep the best of both runs: more stars, fewer gates. */
 export function mergeResult(progress: Progress, result: LevelResult): Progress {
+  /* An unsolved attempt must never appear on the level map as progress. */
+  if (!result.solved) return progress
+
   const previous = progress.levels[result.levelId]
   const stars = Math.max(previous?.stars ?? 0, result.stars)
   const bestGates = previous ? Math.min(previous.bestGates, result.gates) : result.gates

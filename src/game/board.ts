@@ -12,6 +12,7 @@ export type BoardState = {
 export type BoardAction =
   | { type: 'ADD_NODE'; node: CircuitNode }
   | { type: 'MOVE_NODE'; id: NodeId; x: number; y: number }
+  | { type: 'SELECT_NODE'; id: NodeId | null }
   | { type: 'DELETE_NODE'; id: NodeId }
   | { type: 'BEGIN_WIRE'; pin: Pin }
   | { type: 'COMPLETE_WIRE'; pin: Pin }
@@ -138,6 +139,11 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       }
     }
 
+    case 'SELECT_NODE': {
+      /* Selection is UI state only: no circuit change and no undo step. */
+      return { ...state, selected: action.id }
+    }
+
     case 'DELETE_NODE': {
       const id = action.id
       const nodes = state.circuit.nodes.filter(n => n.id !== id)
@@ -197,6 +203,7 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
       return {
         ...state,
         circuit: previous,
+        selected: null,
         history,
       }
     }

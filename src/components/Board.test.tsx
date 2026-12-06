@@ -26,6 +26,20 @@ describe('Board', () => {
     expect(screen.getByLabelText('switch A')).toBeInTheDocument()
     expect(screen.getByLabelText('bulb Y')).toBeInTheDocument()
   })
+
+  it('does not light a bulb just because the board is pulsing', () => {
+    render(
+      <Board
+        state={emptyBoard}
+        dispatch={vi.fn()}
+        level={l2}
+        highlight={new Set()}
+        values={{ A: 0, Y: 0 }}
+        pulse
+      />,
+    )
+    expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-lit', 'false')
+  })
 })
 
 describe('Palette', () => {
