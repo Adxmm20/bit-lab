@@ -172,6 +172,10 @@ weeks, printing a warning on every render. It reconciles by position. Key by rol
   `{ node, pin }`; wires always run **output pin → input pin**.
 - **Gate pin numbering:** gate input pins `0..n-1`, output pin `0`. NOT has 1 input, all
   others 2. Gates never have variable arity — composition is the lesson.
+- **`(node, pin)` is not a pin without a role.** A gate's output is pin `0` and its first
+  input is pin `0` too. Every comparison of a pending pin must also check the role — the
+  halo and the click-to-cancel both shipped role-blind once, lighting and then quietly
+  cancelling the gate's own input.
 - **Gates are drawn as ANSI symbols, not labelled boxes.** `game/gateShapes.ts` owns the
   outlines; each must stay inside `GATE_W` × the gate height and reach the output pin at
   `x + GATE_W`. The invisible rect is still the labelled control that dragging, keyboard
