@@ -21,10 +21,10 @@ export const l6: Level = {
   },
   palette: ['NOT', 'AND', 'OR', 'XOR'],
   par: 2,
-  hint: 'Think about adding 1 and 1 in your head. You write 0 and carry a 1. The "carry a 1" case is exactly "both are on". The "write 0" case is exactly "one is on but not both".',
+  hint: 'Think about adding 1 and 1 in your head. The sum bit is 0 and you carry a 1. "Carry a 1" is exactly "both are on". The sum bit is 1 when exactly one is on, and 0 when both are.',
   concept: {
     name: 'Half Adder',
-    body: 'This is a half adder, and it is real arithmetic. S is the sum bit, C is the carry. With two gates you can add two binary digits. Chain these together and you can add bigger numbers — that is the next two levels.',
+    body: 'This is a half adder, and it is real arithmetic. S is the sum bit, C is the carry. With two gates you can add two binary digits. Chain these together and you can add bigger numbers — that is the next level.',
   },
   board: { w: 720, h: 360 },
   reference: {
