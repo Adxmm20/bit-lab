@@ -11,3 +11,9 @@ export type CircuitNode =
 export type Circuit = { nodes: CircuitNode[]; wires: Wire[] }
 export type TruthRow = { in: Bit[]; out: Bit[] }
 export type Spec = { inputs: string[]; outputs: string[]; rows: TruthRow[] }
+
+/** A level id mapped to the verified reference circuit its chip nodes run. */
+export type ChipMap = Record<string, Circuit>
+
+/** Optional chip context threaded through validation and evaluation. */
+export type ChipOptions = { chips?: ChipMap }

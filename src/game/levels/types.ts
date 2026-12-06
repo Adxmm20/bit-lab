@@ -1,5 +1,7 @@
 import type { Spec, Circuit, GateKind } from '../../engine/types';
 
+export type { ChipMap } from '../../engine/types';
+
 export type Level = {
   id: string;
   number: number;
@@ -15,8 +17,6 @@ export type Level = {
   board: { w: number; h: number };
   reference: Circuit;
 };
-
-export type ChipMap = Record<string, Circuit>;
 
 /** Number of gates and chips in a circuit — does not count input/output nodes. */
 export function gateCount(circuit: Circuit): number {
