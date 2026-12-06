@@ -1,3 +1,4 @@
+import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
 import { NODE_W, pinPoint } from '../game/board'
 import { gateInputCount } from '../engine/gates'
@@ -18,25 +19,29 @@ type BoardProps = {
 /**
  * Build positions for the spec-level inputs and outputs.
  * These are rendered as switches (left side) and bulbs (right side).
+ * Pins are spread evenly across the board height so they never overflow,
+ * capped at 80px spacing so 1-3 pins still look reasonable.
  */
 function specIO(level: Level) {
-  const spacing = 80
-  const startY = 80
   const inputX = PADDING
   const outputX = level.board.w + PADDING - NODE_W
+  const usableH = level.board.h - PADDING * 2
 
-  const inputs = level.spec.inputs.map((label, i) => ({
-    id: `in:${label}`,
-    label,
-    x: inputX,
-    y: startY + i * spacing,
-  }))
-  const outputs = level.spec.outputs.map((label, i) => ({
-    id: `out:${label}`,
-    label,
-    x: outputX,
-    y: startY + i * spacing,
-  }))
+  function positions(labels: string[], x: number, prefix: string) {
+    const count = labels.length
+    if (count === 0) return []
+    const spacing = count === 1 ? 0 : Math.min(80, usableH / (count + 1))
+    const firstY = count === 1 ? PADDING + usableH / 2 - 12 : PADDING + spacing
+    return labels.map((label, i) => ({
+      id: `${prefix}:${label}`,
+      label,
+      x,
+      y: firstY + i * spacing,
+    }))
+  }
+
+  const inputs = positions(level.spec.inputs, inputX, 'in')
+  const outputs = positions(level.spec.outputs, outputX, 'out')
 
   return { inputs, outputs }
 }
