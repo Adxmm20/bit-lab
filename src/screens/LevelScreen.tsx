@@ -172,14 +172,15 @@ export function LevelScreen({
   /*
    * A spotlight describes one exact circuit. The moment the player moves,
    * adds, deletes or rewires anything, that snapshot is stale — and a freshly
-   * placed gate must not arrive already faded. Dismiss it instead.
+   * placed gate must not arrive already faded. Clear the glow, but leave the
+   * panel open: the tier-1 nudge and tier-3 budget are not circuit-specific
+   * and should stay on screen while the player works.
    */
   const lastCircuit = useRef(state.circuit)
   useEffect(() => {
     if (lastCircuit.current === state.circuit) return
     lastCircuit.current = state.circuit
     setHighlight(null)
-    setHintOpen(false)
   }, [state.circuit])
 
   function place(kind: GateKind) {
@@ -263,6 +264,17 @@ export function LevelScreen({
 
     /* Any hint clears the hint-free star for this attempt, free of charge. */
     setHintUsed(true)
+
+    /*
+     * An edit clears the spotlight but leaves the panel open. At tier 2, Hint
+     * re-lights the glow for the current board instead of jumping straight to
+     * the budget, so acting on the hint never costs the player their circuit.
+     * A press from a closed panel (after Run) still escalates as before.
+     */
+    if (hintOpen && hintTier === 2 && highlight === null) {
+      showSpotlight()
+      return
+    }
 
     const nextTier: HintTier = hintTier === 0 ? 1 : hintTier === 1 ? 2 : 3
     setHintTier(nextTier)
