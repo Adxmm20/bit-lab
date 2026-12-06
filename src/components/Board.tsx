@@ -1,10 +1,12 @@
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, pinPoint, wireError } from '../game/board'
+import { NODE_W, chipCountsOf, pinPoint, wireError } from '../game/board'
 import { gateInputCount } from '../engine/gates'
-import type { Bit, CircuitNode, NodeId, GateKind, Pin } from '../engine/types'
+import type { Bit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
+import { getLevel } from '../game/levels'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
+import { ChipShape } from './ChipShape'
 import { WirePath } from './WirePath'
 
 const PADDING = 40
@@ -25,6 +27,8 @@ type BoardProps = {
   dispatch: React.Dispatch<BoardAction>
   level: Level
   highlight: Set<NodeId>
+  /** Chip level ids mapped to the circuits they run, for rendering and wiring. */
+  chips?: ChipMap
   /** Live values by label: switch states for inputs, simulated bits for bulbs. */
   values?: Record<string, Bit>
   /** Called when the player clicks a switch body. */
@@ -33,6 +37,11 @@ type BoardProps = {
   onWireRejected?: (msg: string) => void
   /** Brief amber pulse along every wire after a level is solved. */
   pulse?: boolean
+}
+
+/** A chip's label is the level title it was built from, never its raw id. */
+function chipTitle(levelId: string): string {
+  return getLevel(levelId)?.title ?? levelId
 }
 
 /**
@@ -83,6 +92,7 @@ export function Board({
   dispatch,
   level,
   highlight,
+  chips,
   values,
   onToggleInput,
   onWireRejected,
@@ -124,7 +134,7 @@ export function Board({
       return
     }
 
-    const error = wireError(state, pin)
+    const error = wireError(state, pin, chips)
     if (error) onWireRejected?.(playerWireMessage(error))
     dispatch({ type: 'COMPLETE_WIRE', pin })
   }
@@ -187,8 +197,18 @@ export function Board({
           const fromNode = nodeMap.get(wire.from.node)
           const toNode = nodeMap.get(wire.to.node)
           if (!fromNode || !toNode) return null
-          const from = pinPoint(fromNode, wire.from.pin, 'out')
-          const to = pinPoint(toNode, wire.to.pin, 'in')
+          const from = pinPoint(
+            fromNode,
+            wire.from.pin,
+            'out',
+            fromNode.kind === 'chip' ? chipCountsOf(fromNode, chips) : undefined,
+          )
+          const to = pinPoint(
+            toNode,
+            wire.to.pin,
+            'in',
+            toNode.kind === 'chip' ? chipCountsOf(toNode, chips) : undefined,
+          )
           const inSpotlight = highlight.has(wire.from.node) && highlight.has(wire.to.node)
           return (
             <WirePath
@@ -236,17 +256,37 @@ export function Board({
         {/* Circuit nodes (gates and chips) */}
         {state.circuit.nodes
           .filter(n => n.kind === 'gate' || n.kind === 'chip')
-          .map(node => (
-            <GateShape
-              key={node.id}
-              node={node as CircuitNode & { kind: 'gate' }}
-              highlight={highlight.has(node.id)}
-              dimmed={spotlightOn && !highlight.has(node.id)}
-              selected={state.selected === node.id}
-              onSelect={() => selectNode(node)}
-              onPinClick={handlePin}
-            />
-          ))}
+          .map(node => {
+            if (node.kind === 'gate') {
+              return (
+                <GateShape
+                  key={node.id}
+                  node={node}
+                  highlight={highlight.has(node.id)}
+                  dimmed={spotlightOn && !highlight.has(node.id)}
+                  selected={state.selected === node.id}
+                  onSelect={() => selectNode(node)}
+                  onPinClick={handlePin}
+                />
+              )
+            }
+
+            const counts = chipCountsOf(node, chips)
+            return (
+              <ChipShape
+                key={node.id}
+                node={node}
+                title={chipTitle(node.levelId)}
+                inputs={counts.inputs}
+                outputs={counts.outputs}
+                highlight={highlight.has(node.id)}
+                dimmed={spotlightOn && !highlight.has(node.id)}
+                selected={state.selected === node.id}
+                onSelect={() => selectNode(node)}
+                onPinClick={handlePin}
+              />
+            )
+          })}
       </svg>
     </div>
   )

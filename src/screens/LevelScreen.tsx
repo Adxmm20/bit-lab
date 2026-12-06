@@ -2,7 +2,9 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
-import { boardReducer, nextGateSlot } from '../game/board'
+import { CHIP_STEP_X, CHIP_W, boardReducerWith, chipHeight, nextGateSlot } from '../game/board'
+import { chipPins } from '../game/chips'
+import { chipCircuits, getLevel } from '../game/levels'
 import { evaluateSpec } from '../engine/truth'
 import type { SpecResult } from '../engine/truth'
 import { failingOutputs, spotlight } from '../engine/cone'
@@ -13,6 +15,7 @@ import { loadProgress, mergeResult, saveProgress } from '../game/progress'
 import { nextLevel } from '../game/navigation'
 import { Board, specNodes } from '../components/Board'
 import { Palette } from '../components/Palette'
+import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
 import { ConceptCard } from '../components/ConceptCard'
@@ -40,6 +43,15 @@ const NO_HIGHLIGHT: Set<NodeId> = new Set()
 /** One pulse, comfortably under the 250 ms ceiling from the design. */
 const SOLVE_PULSE_MS = 220
 
+/**
+ * Every level's reference circuit, built once. Chips are the same for every
+ * screen, so evaluation, wiring and rendering all share one immutable map.
+ */
+const CHIPS = chipCircuits()
+
+/** The reducer with chip pins enforced, built once from the shared map. */
+const reduceBoard = boardReducerWith(CHIPS)
+
 const CYCLE_COPY =
   'This circuit loops back on itself, so the answer never settles. Remove one wire from the loop and try again.'
 
@@ -64,10 +76,19 @@ function zeroInputs(level: Level): Record<string, Bit> {
 
 /** First unused `g1`, `g2`, … so placement ids stay stable across renders. */
 function nextGateId(circuit: Circuit): string {
+  return nextId(circuit, 'g')
+}
+
+/** First unused `c1`, `c2`, … for placed chips, kept distinct from gate ids. */
+function nextChipId(circuit: Circuit): string {
+  return nextId(circuit, 'c')
+}
+
+function nextId(circuit: Circuit, prefix: string): string {
   const used = new Set(circuit.nodes.map(n => n.id))
   let n = 1
-  while (used.has(`g${n}`)) n++
-  return `g${n}`
+  while (used.has(`${prefix}${n}`)) n++
+  return `${prefix}${n}`
 }
 
 function circuitUnchanged(a: Circuit, b: Circuit): boolean {
@@ -80,7 +101,7 @@ function circuitUnchanged(a: Circuit, b: Circuit): boolean {
  * this wrapper filters history at the point of use.
  */
 function interactiveReducer(state: BoardState, action: BoardAction): BoardState {
-  const next = boardReducer(state, action)
+  const next = reduceBoard(state, action)
 
   if (action.type === 'BEGIN_WIRE' || action.type === 'CANCEL_WIRE') {
     return { ...next, history: state.history }
@@ -125,7 +146,7 @@ export function LevelScreen({
   // Bulb fill is a single-row preview of the live switches, and only once the
   // player has actually flipped something.
   const preview = useMemo(
-    () => (touched ? evaluateCircuit(state.circuit, values) : null),
+    () => (touched ? evaluateCircuit(state.circuit, values, { chips: CHIPS }) : null),
     [touched, state.circuit, values],
   )
 
@@ -173,10 +194,24 @@ export function LevelScreen({
   }, [state.circuit])
 
   function place(kind: GateKind) {
-    const { x, y } = nextGateSlot(level.board, state.circuit.nodes)
+    const { x, y } = nextGateSlot(level.board, state.circuit.nodes, { chips: CHIPS })
     dispatch({
       type: 'ADD_NODE',
       node: { id: nextGateId(state.circuit), kind: 'gate', gate: kind, x, y },
+    })
+  }
+
+  function placeChip(levelId: string) {
+    const pins = chipPins(levelId)
+    const counts = { inputs: pins.inputs.length, outputs: pins.outputs.length }
+    const { x, y } = nextGateSlot(level.board, state.circuit.nodes, {
+      chips: CHIPS,
+      size: { w: CHIP_W, h: chipHeight(counts) },
+      step: { x: CHIP_STEP_X },
+    })
+    dispatch({
+      type: 'ADD_NODE',
+      node: { id: nextChipId(state.circuit), kind: 'chip', levelId, x, y },
     })
   }
 
@@ -201,7 +236,7 @@ export function LevelScreen({
     setHintOpen(false)
 
     const circuit = state.circuit
-    const nextResult = evaluateSpec(circuit, level.spec)
+    const nextResult = evaluateSpec(circuit, level.spec, { chips: CHIPS })
     setRun({ circuit, result: nextResult })
 
     if (!nextResult.allPass) return
@@ -242,9 +277,9 @@ export function LevelScreen({
    * changing the board; either way the glow has to describe what is on screen.
    */
   function showSpotlight() {
-    const current = evaluateSpec(state.circuit, level.spec)
+    const current = evaluateSpec(state.circuit, level.spec, { chips: CHIPS })
     setFailingBulbs(failingOutputs(current, level.spec))
-    setHighlight(spotlight(state.circuit, current, level.spec))
+    setHighlight(spotlight(state.circuit, current, level.spec, { chips: CHIPS }))
   }
 
   function revealHint() {
@@ -275,6 +310,10 @@ export function LevelScreen({
   const passed = result ? result.rows.filter(row => row.pass).length : 0
   const total = result ? result.rows.length : 0
   const next = nextLevel(level.id)
+  const chipOptions: ChipOption[] = (level.chips ?? []).map(levelId => ({
+    levelId,
+    title: getLevel(levelId)?.title ?? levelId,
+  }))
 
   return (
     <main
@@ -342,13 +381,19 @@ export function LevelScreen({
         onRequest={revealHint}
       />
 
-      <Palette gates={level.palette} onPlace={place} />
+      <Palette
+        gates={level.palette}
+        chips={chipOptions}
+        onPlace={place}
+        onPlaceChip={placeChip}
+      />
 
       <Board
         state={state}
         dispatch={dispatch}
         level={level}
         highlight={highlight ?? NO_HIGHLIGHT}
+        chips={CHIPS}
         values={live}
         onToggleInput={toggleInput}
         onWireRejected={setWireMessage}

@@ -20,6 +20,12 @@ export function chipCircuit(levelId: string): Circuit {
  * On a chip node the two lists share one typed pin space: inputs are pins
  * 0..n-1 and outputs are pins n..n+m-1. Keeping them disjoint is what stops a
  * pin index from being both a source and a sink.
+ *
+ * These are reference-circuit pins, NOT the external pin numbers of a chip node
+ * placed in a level: a full adder's outputs here are pins 0 and 1, while on a
+ * chip node they are pins 3 and 4. Use `inputPinsOf`/`outputPinsOf` for
+ * anything that renders or wires a chip; treat this as descriptive metadata
+ * (how many pins there are, and their order).
  */
 export function chipPins(levelId: string): ChipPinLayout {
   const level = levelFor(levelId)
