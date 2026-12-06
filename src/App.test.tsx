@@ -59,7 +59,6 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: 'Play' }))
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     await screen.findByLabelText('Level solved')
 
     expect(JSON.parse(window.localStorage.getItem(PROGRESS_KEY)!)).toEqual({

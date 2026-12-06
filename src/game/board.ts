@@ -1,6 +1,7 @@
 import type { Circuit, CircuitNode, NodeId, Pin, Bit, Wire, ChipMap } from '../engine/types'
 import { circuitInputs, circuitOutputs, inputPinsOf, outputPinsOf, pinKey } from '../engine/graph'
 import { gateInputCount } from '../engine/gates'
+import type { Level } from './levels/types'
 import { chipPins } from './chips'
 
 export type BoardState = {
@@ -27,6 +28,23 @@ const MAX_HISTORY = 50
 /** Snap to nearest 24px grid, clamping negative values to 0 or above. */
 export function snapToGrid(v: number): number {
   return Math.max(0, Math.round(v / 24) * 24)
+}
+
+/**
+ * Which of the level's bulbs have a wire landing on them yet.
+ *
+ * An output column with no incoming wire is *unbuilt*, not wrong: the table
+ * shows `X` for it so an empty board can never be mistaken for a broken one.
+ * Pure: reads the circuit and returns a fresh record.
+ */
+export function outputsDriven(circuit: Circuit, level: Level): Record<string, boolean> {
+  const driven: Record<string, boolean> = {}
+  const targeted = new Set(circuit.wires.map(wire => wire.to.node))
+  for (const label of level.spec.outputs) {
+    const node = circuit.nodes.find(n => n.kind === 'output' && n.label === label)
+    driven[label] = node !== undefined && targeted.has(node.id)
+  }
+  return driven
 }
 
 /* ---------- SVG coordinate helpers ---------- */

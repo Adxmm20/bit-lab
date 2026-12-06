@@ -114,50 +114,44 @@ describe('CaseTicker', () => {
 })
 
 /* ------------------------------------------------------------------ */
-/* LevelScreen — Run is lazy and the numbers come from evaluateSpec.   */
+/* LevelScreen — the table is live; there is nothing to press.         */
 /* ------------------------------------------------------------------ */
 
 describe('LevelScreen', () => {
-  it('does not evaluate anything until Run is pressed', () => {
+  it('shows the live table on mount, before anything is wired', () => {
     render(<LevelScreen level={l3} />)
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(screen.queryByText(/cases/)).not.toBeInTheDocument()
-  })
-
-  it('counts passing cases in the ticker', async () => {
-    const user = userEvent.setup()
-    render(<LevelScreen level={l3} />)
-
-    await user.click(screen.getByRole('button', { name: /run/i }))
-
+    expect(screen.getByRole('table')).toBeInTheDocument()
     expect(screen.getByText('3/4 cases')).toBeInTheDocument()
   })
 
-  it('names the one row an empty AND board gets wrong, with the simulated value', async () => {
+  it('counts passing cases in the ticker without a Run', () => {
+    render(<LevelScreen level={l3} />)
+    expect(screen.getByText('3/4 cases')).toBeInTheDocument()
+  })
+
+  it('names a wrong row with its simulated value once the output is wired', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
 
-    await user.click(screen.getByRole('button', { name: /run/i }))
+    // A straight to the bulb: the bulb is wired but does not AND.
+    await buildDirectWire(user)
 
-    // Only A=1, B=1 expects 1; an empty board reads 0 everywhere.
-    expect(
-      screen.getByLabelText('fail: in 1 1, got 0, expected 1'),
-    ).toBeInTheDocument()
+    expect(screen.getByLabelText('fail: in 1 0, got 1, expected 0')).toBeInTheDocument()
   })
 
-  it('drops stale results when the board changes', async () => {
+  it('updates the table live as the board changes, without a Run', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
+    expect(screen.getByText('3/4 cases')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /run/i }))
-    expect(screen.getByRole('table')).toBeInTheDocument()
+    await buildReference(user, l3)
+    expect(screen.getByText('4/4 cases')).toBeInTheDocument()
 
-    await user.click(screen.getByTestId('palette-AND'))
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(screen.queryByText(/cases/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+    expect(screen.getByText('3/4 cases')).toBeInTheDocument()
   })
 
-  it('flips a switch without evaluating anything', async () => {
+  it('keeps the live table on screen while a switch is flipped', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)
 
@@ -167,7 +161,7 @@ describe('LevelScreen', () => {
     await user.click(toggle)
 
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByRole('table')).toBeInTheDocument()
   })
 
   it('solves the inverter when the player wires A through NOT into Y', async () => {
@@ -179,12 +173,12 @@ describe('LevelScreen', () => {
     await user.click(screen.getByTestId('pin-g1-in-0'))
     await user.click(screen.getByTestId('pin-g1-out-0'))
     await user.click(screen.getByTestId('pin-out:Y-in-0'))
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     expect(screen.getByText('2/2 cases')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Level solved')).toBeInTheDocument()
   })
 
-  it('lights the bulb from the live switch state once a switch is flipped', async () => {
+  it('lights the bulb as soon as the wire exists, before any switch is flipped', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)
 
@@ -196,6 +190,9 @@ describe('LevelScreen', () => {
 
     const bulb = screen.getByTestId('bulb-out:Y')
     const toggle = screen.getByRole('button', { name: 'switch A' })
+
+    // A is still OFF: the live table must already know NOT(0) = 1.
+    expect(bulb).toHaveAttribute('data-lit', 'true')
 
     await user.click(toggle) // A = 1, NOT(1) = 0
     expect(bulb).toHaveAttribute('data-lit', 'false')
@@ -215,11 +212,13 @@ describe('LevelScreen', () => {
     expect(screen.queryByLabelText('gate NOT')).not.toBeInTheDocument()
 
     await user.click(screen.getByTestId('palette-NOT'))
-    await user.click(screen.getByRole('button', { name: /run/i }))
     await user.click(screen.getByRole('button', { name: /reset/i }))
 
     expect(screen.queryByLabelText('gate NOT')).not.toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    // The table stays; its only output is unwired again, so every row is X.
+    expect(screen.getByRole('table')).toBeInTheDocument()
+    expect(screen.getAllByText('X')).toHaveLength(l2.spec.rows.length)
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
   })
 
   it('survives a combinational loop: it reports the loop and still shows the rows', async () => {
@@ -234,8 +233,6 @@ describe('LevelScreen', () => {
     await user.click(screen.getByTestId('pin-g2-in-0'))
     await user.click(screen.getByTestId('pin-g2-out-0'))
     await user.click(screen.getByTestId('pin-g1-in-0'))
-
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     expect(screen.getByRole('alert')).toHaveTextContent(/loop/i)
     // Outputs read 0, so only the row expecting 0 passes.
@@ -252,7 +249,6 @@ describe('LevelScreen', () => {
     await user.click(screen.getByLabelText('input pin G20'))
     await user.click(screen.getByLabelText('output pin G2'))
     await user.click(screen.getByLabelText('input pin G10'))
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     const alert = screen.getByRole('alert')
     expect(alert).toHaveTextContent(
@@ -292,7 +288,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l2} />)
 
     await user.click(screen.getByTestId('palette-NOT'))
-    await user.click(screen.getByRole('button', { name: /run/i }))
     expect(screen.getByRole('table')).toBeInTheDocument()
 
     await user.click(screen.getByLabelText('gate NOT'))
@@ -318,7 +313,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l1} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     const panel = await screen.findByLabelText('Level solved')
     expect(within(panel).getByLabelText('3 of 3 stars')).toBeInTheDocument()
@@ -332,10 +326,9 @@ describe('LevelScreen', () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l1} />)
 
-    await buildDirectWire(user)
-    // Light the bulb for real: A = 1, Y = 1. The pulse must not fake it.
+    // Light the bulb for real: A = 1, then wire it. The pulse must not fake it.
     await user.click(screen.getByRole('button', { name: 'switch A' }))
-    await user.click(screen.getByRole('button', { name: /run/i }))
+    await buildDirectWire(user)
 
     expect(screen.getByLabelText('circuit board area')).toHaveAttribute('data-pulse', 'true')
     expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-lit', 'true')
@@ -349,7 +342,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l1} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     await screen.findByLabelText('Level solved')
 
     await user.keyboard('{Escape}')
@@ -363,7 +355,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l1} onNext={onNext} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     const panel = await screen.findByLabelText('Level solved')
 
     await user.click(within(panel).getByRole('button', { name: /next/i }))
@@ -377,7 +368,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l1} storage={storage} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     await screen.findByLabelText('Level solved')
 
     const saved = JSON.parse(storage.getItem(PROGRESS_KEY)!)
@@ -393,7 +383,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l1} onSolved={onSolved} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     await screen.findByLabelText('Level solved')
 
     expect(onSolved).toHaveBeenCalledWith(
@@ -407,7 +396,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l1} onNext={onNext} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     const panel = await screen.findByLabelText('Level solved')
 
     await user.click(within(panel).getByRole('button', { name: /next/i }))
@@ -431,7 +419,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={l7} onNext={onNext} />)
 
     await buildReference(user, l7)
-    await user.click(screen.getByRole('button', { name: /run/i }))
     const panel = await screen.findByLabelText('Level solved')
 
     await user.click(within(panel).getByRole('button', { name: /next/i }))
@@ -457,7 +444,6 @@ describe('LevelScreen', () => {
     render(<LevelScreen level={lastLevel} onNext={onNext} />)
 
     await buildDirectWire(user)
-    await user.click(screen.getByRole('button', { name: /run/i }))
 
     const panel = await screen.findByLabelText('Level solved')
     await user.click(within(panel).getByRole('button', { name: /back to map/i }))

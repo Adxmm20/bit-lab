@@ -8,27 +8,53 @@ type SpecTableProps = {
   outputs: string[]
   /** The spec's input names, one column each. Falls back to a single "In". */
   inputs?: string[]
+  /**
+   * One entry per output, true once that output node has an incoming wire.
+   * Omitted, every column is treated as resolved: a caller that does not track
+   * wiring is showing a finished result, not a live board.
+   */
+  resolved?: Record<string, boolean>
+}
+
+/** Whether a column has a wire yet. No map means "show the result as it is". */
+function isResolved(label: string, resolved?: Record<string, boolean>): boolean {
+  return resolved ? resolved[label] === true : true
+}
+
+/** What the Result column can honestly say about one row right now. */
+type RowStatus = 'pass' | 'fail' | 'open'
+
+/**
+ * Judge only the columns that have a wire. An unwired output reads 0 in the
+ * simulator, so counting it would make an unbuilt column look like a failure —
+ * exactly the confusion `X` exists to prevent. No wired output means the row
+ * is not judged at all.
+ */
+function rowStatus(row: SpecRow, outputs: string[], resolved?: Record<string, boolean>): RowStatus {
+  const judged = outputs.map((_, i) => i).filter(i => isResolved(outputs[i], resolved))
+  if (judged.length === 0) return 'open'
+  return judged.every(i => (row.actual[i] ?? 0) === (row.out[i] ?? 0)) ? 'pass' : 'fail'
 }
 
 /**
  * Accessible name for a row. A failing row carries the simulated value, so a
  * screen reader hears exactly what the board did — no hint, no advice.
  */
-function rowLabel(row: SpecRow): string {
+function rowLabel(row: SpecRow, outputs: string[], resolved?: Record<string, boolean>): string {
   const input = row.in.join(' ')
-  if (row.pass) return `pass: in ${input}, got ${row.actual.join(' ')}`
+  const status = rowStatus(row, outputs, resolved)
+  if (status === 'open') return `unresolved: in ${input}`
+  if (status === 'pass') return `pass: in ${input}, got ${row.actual.join(' ')}`
   return `fail: in ${input}, got ${row.actual.join(' ')}, expected ${row.out.join(' ')}`
 }
 
-/** Only the outputs that disagree, labelled so multi-output specs stay readable. */
-function failureText(row: SpecRow, outputs: string[]): string {
-  const mismatches = row.out
-    .map((expected, i) => ({
-      label: outputs[i] ?? `out ${i}`,
-      expected,
-      actual: row.actual[i] ?? 0,
-    }))
-    .filter(f => f.actual !== f.expected)
+/** Only the wired outputs that disagree, labelled so multi-output specs stay readable. */
+function failureText(row: SpecRow, outputs: string[], resolved?: Record<string, boolean>): string {
+  const mismatches = row.out.flatMap((expected, i) => {
+    const label = outputs[i] ?? `out ${i}`
+    const actual = row.actual[i] ?? 0
+    return isResolved(label, resolved) && actual !== expected ? [{ label, expected, actual }] : []
+  })
 
   if (mismatches.length === 0) {
     // Defensive: a row can be marked failed for a reason other than a bit
@@ -41,27 +67,62 @@ function failureText(row: SpecRow, outputs: string[]): string {
     .join('; ')
 }
 
+/** One output cell: the live bit once wired, `X` while the bulb has no wire. */
+function OutputCell({
+  row,
+  label,
+  index,
+  resolved,
+}: {
+  row: SpecRow
+  label: string
+  index: number
+  resolved?: Record<string, boolean>
+}) {
+  if (isResolved(label, resolved)) return <>{row.actual[index] ?? 0}</>
+  return <span aria-label={`${label} has no wire`}>X</span>
+}
+
 /** The pass/fail cell, shared by the full table and the phone pager. */
-function ResultCell({ row, outputs }: { row: SpecRow; outputs: string[] }) {
-  return row.pass ? (
+function ResultCell({
+  row,
+  outputs,
+  resolved,
+}: {
+  row: SpecRow
+  outputs: string[]
+  resolved?: Record<string, boolean>
+}) {
+  const status = rowStatus(row, outputs, resolved)
+
+  if (status === 'open') {
+    return (
+      <span aria-label="waiting for a wire" style={{ color: 'var(--lab-ink-dim)' }}>
+        —
+      </span>
+    )
+  }
+
+  return status === 'pass' ? (
     <span aria-label="pass" style={{ color: 'var(--lab-pass)' }}>
       ✓
     </span>
   ) : (
     <span aria-label="fail" style={{ color: 'var(--lab-fail)' }}>
-      ✕ {failureText(row, outputs)}
+      <span>✕</span> {failureText(row, outputs, resolved)}
     </span>
   )
 }
 
 /**
- * The truth table produced by a Run. Empty until the player runs the circuit,
- * because nothing here evaluates anything by itself.
+ * The live truth table. It evaluates nothing itself: the level screen feeds it
+ * the current circuit's rows and which output columns are wired, so the table
+ * fills in as the player builds.
  *
  * On a phone the table becomes a one-row pager: eight rows in one screen would
  * hide the board, so the player taps through them instead.
  */
-export function SpecTable({ rows, outputs, inputs }: SpecTableProps) {
+export function SpecTable({ rows, outputs, inputs, resolved }: SpecTableProps) {
   const viewport = useViewport()
   const [page, setPage] = useState(0)
 
@@ -93,8 +154,8 @@ export function SpecTable({ rows, outputs, inputs }: SpecTableProps) {
         <table style={tableStyle}>
           <tbody>
             <tr
-              aria-label={rowLabel(row)}
-              data-pass={row.pass ? 'true' : 'false'}
+              aria-label={rowLabel(row, outputs, resolved)}
+              data-pass={rowStatus(row, outputs, resolved) === 'pass' ? 'true' : 'false'}
               style={{ borderTop: '1px solid var(--lab-line)' }}
             >
               {inputs && inputs.length > 0 ? (
@@ -110,11 +171,11 @@ export function SpecTable({ rows, outputs, inputs }: SpecTableProps) {
               {outputs.map((label, i) => (
                 <td key={label} style={bodyCell(dense)}>
                   <span style={cellLabel}>{label}</span>
-                  {row.actual[i] ?? 0}
+                  <OutputCell row={row} label={label} index={i} resolved={resolved} />
                 </td>
               ))}
               <td style={bodyCell(dense)}>
-                <ResultCell row={row} outputs={outputs} />
+                <ResultCell row={row} outputs={outputs} resolved={resolved} />
               </td>
             </tr>
           </tbody>
@@ -180,8 +241,8 @@ export function SpecTable({ rows, outputs, inputs }: SpecTableProps) {
         {rows.map((row, index) => (
           <tr
             key={index}
-            aria-label={rowLabel(row)}
-            data-pass={row.pass ? 'true' : 'false'}
+            aria-label={rowLabel(row, outputs, resolved)}
+            data-pass={rowStatus(row, outputs, resolved) === 'pass' ? 'true' : 'false'}
             style={{ borderTop: '1px solid var(--lab-line)' }}
           >
             {inputs && inputs.length > 0 ? (
@@ -195,11 +256,11 @@ export function SpecTable({ rows, outputs, inputs }: SpecTableProps) {
             )}
             {outputs.map((label, i) => (
               <td key={label} style={bodyCell(dense)}>
-                {row.actual[i] ?? 0}
+                <OutputCell row={row} label={label} index={i} resolved={resolved} />
               </td>
             ))}
             <td style={bodyCell(dense)}>
-              <ResultCell row={row} outputs={outputs} />
+              <ResultCell row={row} outputs={outputs} resolved={resolved} />
             </td>
           </tr>
         ))}

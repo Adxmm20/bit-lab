@@ -2,11 +2,18 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
-import { CHIP_STEP_X, CHIP_W, GATE_W, boardReducerWith, chipHeight, nextGateSlot } from '../game/board'
+import {
+  CHIP_STEP_X,
+  CHIP_W,
+  GATE_W,
+  boardReducerWith,
+  chipHeight,
+  nextGateSlot,
+  outputsDriven,
+} from '../game/board'
 import { chipPins } from '../game/chips'
 import { chipCircuits, getLevel } from '../game/levels'
 import { evaluateSpec } from '../engine/truth'
-import type { SpecResult } from '../engine/truth'
 import { failingOutputs, spotlight } from '../engine/cone'
 import { evaluateCircuit } from '../engine/evaluate'
 import { resultFor } from '../game/scoring'
@@ -131,9 +138,9 @@ function interactiveReducer(state: BoardState, action: BoardAction): BoardState 
 }
 
 /**
- * One playable level: owns the board, the live switch states and the last Run.
- * Run is lazy — mounting evaluates nothing, and a result only ever describes
- * the exact circuit snapshot it was computed from.
+ * One playable level: owns the board and the live switch states. Everything the
+ * player sees is derived from the circuit as it is right now — bulbs, the truth
+ * table and the solved state. There is no Run button and no stored result.
  */
 export function LevelScreen({
   level,
@@ -146,11 +153,10 @@ export function LevelScreen({
   const viewport = useViewport()
   const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(() => zeroInputs(level))
-  const [touched, setTouched] = useState(false)
-  const [run, setRun] = useState<{ circuit: Circuit; result: SpecResult } | null>(null)
   const [wireMessage, setWireMessage] = useState<string | null>(null)
   const [pulse, setPulse] = useState(false)
-  const [solved, setSolved] = useState<LevelResult | null>(null)
+  /* The circuit this result describes, so an edited board cannot show it. */
+  const [solved, setSolved] = useState<{ circuit: Circuit; result: LevelResult } | null>(null)
   const [hintTier, setHintTier] = useState<HintTier>(0)
   const [hintOpen, setHintOpen] = useState(false)
   const [hintUsed, setHintUsed] = useState(hintUsedInitially)
@@ -160,8 +166,23 @@ export function LevelScreen({
   const [overBin, setOverBin] = useState(false)
   const binRef = useRef<HTMLButtonElement | null>(null)
   const solveTimer = useRef<number | null>(null)
+  /* One celebration per solve, so closing the panel cannot make it reappear. */
+  const solveHandled = useRef(false)
 
-  const result = run && run.circuit === state.circuit ? run.result : null
+  /*
+   * The table is the circuit, not a snapshot of a button press: every row is
+   * evaluated against the board as it is right now, and `resolved` says which
+   * bulbs have a wire at all. An unwired output reads `X`, not a wrong answer.
+   */
+  const result = useMemo(
+    () => evaluateSpec(state.circuit, level.spec, { chips: CHIPS }),
+    [state.circuit, level.spec],
+  )
+  const resolved = useMemo(() => outputsDriven(state.circuit, level), [state.circuit, level])
+  const allDriven =
+    level.spec.outputs.length > 0 && level.spec.outputs.every(label => resolved[label])
+  /* A solve only ever describes the exact circuit it was computed from. */
+  const solvedResult = solved && solved.circuit === state.circuit ? solved.result : null
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
   const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
@@ -170,15 +191,18 @@ export function LevelScreen({
       ? selectedNode
       : null
 
-  // Bulb fill is a single-row preview of the live switches, and only once the
-  // player has actually flipped something.
+  /*
+   * Bulb fill is the live switch state pushed through the circuit. It is
+   * evaluated on mount and after every edit: a wired 0 → NOT must already read
+   * 1 before the player touches a switch.
+   */
   const preview = useMemo(
-    () => (touched ? evaluateCircuit(state.circuit, values, { chips: CHIPS }) : null),
-    [touched, state.circuit, values],
+    () => evaluateCircuit(state.circuit, values, { chips: CHIPS }),
+    [state.circuit, values],
   )
 
   const live = useMemo<Record<string, Bit>>(
-    () => (preview ? { ...values, ...preview.outputs } : values),
+    () => ({ ...values, ...preview.outputs }),
     [preview, values],
   )
 
@@ -188,6 +212,43 @@ export function LevelScreen({
       if (solveTimer.current !== null) window.clearTimeout(solveTimer.current)
     }
   }, [])
+
+  /*
+   * The live table decides the level. Every bulb must have a wire and every row
+   * must pass; a fresh board has no wired bulbs, so it can never qualify. The
+   * ref makes this one celebration per solve: closing the panel, moving a gate
+   * or asking for a hint afterwards does not fire it again.
+   */
+  useEffect(() => {
+    if (!allDriven || !result.allPass) {
+      solveHandled.current = false
+      if (solveTimer.current !== null) {
+        stopSolveTimer()
+        setPulse(false)
+      }
+      return
+    }
+
+    if (solveHandled.current) return
+    solveHandled.current = true
+
+    /* Solving is the player acting on the board: the spotlight has done its job. */
+    setHighlight(null)
+    setHintOpen(false)
+
+    const levelResult = resultFor(level, state.circuit, result, hintUsed)
+    if (storage) saveProgress(storage, mergeResult(loadProgress(storage), levelResult))
+    onSolved?.(levelResult)
+
+    /* One short pulse along the wires, then the concept card. */
+    stopSolveTimer()
+    setPulse(true)
+    solveTimer.current = window.setTimeout(() => {
+      solveTimer.current = null
+      setPulse(false)
+      setSolved({ circuit: state.circuit, result: levelResult })
+    }, SOLVE_PULSE_MS)
+  }, [allDriven, result, level, state.circuit, hintUsed, storage, onSolved])
 
   /* Keep the rejection note visible long enough to read, then get out of the way. */
   useEffect(() => {
@@ -219,7 +280,7 @@ export function LevelScreen({
       if (event.key === 'Escape') {
         if (state.pendingWire) {
           dispatch({ type: 'CANCEL_WIRE' })
-        } else if (solved) {
+        } else if (solvedResult) {
           setSolved(null)
         } else if (armed) {
           setArmed(null)
@@ -235,7 +296,7 @@ export function LevelScreen({
 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [state.pendingWire, solved, armed])
+  }, [state.pendingWire, solvedResult, armed])
 
   function place(kind: GateKind) {
     const { x, y } = nextGateSlot(level.board, state.circuit.nodes, { chips: CHIPS })
@@ -334,7 +395,6 @@ export function LevelScreen({
   }
 
   function toggleInput(label: string) {
-    setTouched(true)
     setValues(current => ({ ...current, [label]: current[label] === 1 ? 0 : 1 }))
   }
 
@@ -345,39 +405,11 @@ export function LevelScreen({
     }
   }
 
-  function runCircuit() {
-    stopSolveTimer()
-    setPulse(false)
-    setSolved(null)
-    /* Run is the player acting on the board: the spotlight has done its job. */
-    setHighlight(null)
-    setHintOpen(false)
-
-    const circuit = state.circuit
-    const nextResult = evaluateSpec(circuit, level.spec, { chips: CHIPS })
-    setRun({ circuit, result: nextResult })
-
-    if (!nextResult.allPass) return
-
-    const levelResult = resultFor(level, circuit, nextResult, hintUsed)
-    if (storage) saveProgress(storage, mergeResult(loadProgress(storage), levelResult))
-    onSolved?.(levelResult)
-
-    /* One short pulse along the wires, then the concept card. */
-    setPulse(true)
-    solveTimer.current = window.setTimeout(() => {
-      solveTimer.current = null
-      setPulse(false)
-      setSolved(levelResult)
-    }, SOLVE_PULSE_MS)
-  }
-
   function reset() {
     stopSolveTimer()
     dispatch({ type: 'RESET', circuit: initialCircuit(level) })
     setValues(zeroInputs(level))
-    setTouched(false)
-    setRun(null)
+    solveHandled.current = false
     setWireMessage(null)
     setPulse(false)
     setSolved(null)
@@ -391,9 +423,8 @@ export function LevelScreen({
   }
 
   /**
-   * Recompute the spotlight from the circuit as it is right now, not from the
-   * last Run. The player may ask for a hint before running anything, or after
-   * changing the board; either way the glow has to describe what is on screen.
+   * Recompute the spotlight from the circuit as it is right now. The player may
+   * ask for a hint at any point; the glow always describes what is on screen.
    */
   function showSpotlight() {
     const current = evaluateSpec(state.circuit, level.spec, { chips: CHIPS })
@@ -411,7 +442,7 @@ export function LevelScreen({
      * An edit clears the spotlight but leaves the panel open. At tier 2, Hint
      * re-lights the glow for the current board instead of jumping straight to
      * the budget, so acting on the hint never costs the player their circuit.
-     * A press from a closed panel (after Run) still escalates as before.
+     * A press from a closed panel still escalates as before.
      */
     if (hintOpen && hintTier === 2 && highlight === null) {
       showSpotlight()
@@ -426,8 +457,8 @@ export function LevelScreen({
     else setHighlight(null)
   }
 
-  const passed = result ? result.rows.filter(row => row.pass).length : 0
-  const total = result ? result.rows.length : 0
+  const passed = result.rows.filter(row => row.pass).length
+  const total = result.rows.length
   const next = nextLevel(level.id)
   const chipOptions: ChipOption[] = (level.chips ?? []).map(levelId => ({
     levelId,
@@ -534,8 +565,7 @@ export function LevelScreen({
     </div>
   )
 
-  const solvedBlock =
-    solved && result ? (
+  const solvedBlock = solvedResult ? (
       <section
         aria-label="Level solved"
         style={{
@@ -557,11 +587,11 @@ export function LevelScreen({
           }}
         >
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Solved!</h2>
-          <StarRating stars={solved.stars} />
+          <StarRating stars={solvedResult.stars} />
         </div>
 
         <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
-          {`${solved.gates} ${solved.gates === 1 ? 'gate' : 'gates'} · par ${level.par}`}
+          {`${solvedResult.gates} ${solvedResult.gates === 1 ? 'gate' : 'gates'} · par ${level.par}`}
         </p>
 
         <ConceptCard name={level.concept.name} body={level.concept.body} />
@@ -578,26 +608,32 @@ export function LevelScreen({
     ) : null
 
   /*
-   * The concept card goes above the table: level 8 has 256 cases, and the
-   * celebration must not sit at the bottom of them. The table itself is capped
-   * so a long run never turns the page into a 5000px scroll.
+   * The table is always on screen, even on an empty board: it is where the
+   * player watches the X columns turn into answers. Level 8 has 256 cases, so
+   * desktop keeps a tall cap instead of turning the page into a 5000px scroll.
    */
-  const tableBlock = result ? (
-    <section
-      aria-label="Truth table"
-      style={{
-        background: 'var(--lab-surface)',
-        border: '1px solid var(--lab-line)',
-        borderRadius: 'var(--lab-radius-md)',
-        padding: 'var(--lab-space-3)',
-        overflowX: 'auto',
-        overflowY: phone ? undefined : 'auto',
-        maxHeight: phone ? undefined : 440,
-      }}
-    >
-      <SpecTable rows={result.rows} outputs={level.spec.outputs} inputs={level.spec.inputs} />
-    </section>
-  ) : null
+  const tableBlock =
+    level.spec.rows.length > 0 ? (
+      <section
+        aria-label="Truth table"
+        style={{
+          background: 'var(--lab-surface)',
+          border: '1px solid var(--lab-line)',
+          borderRadius: 'var(--lab-radius-md)',
+          padding: 'var(--lab-space-3)',
+          overflowX: 'auto',
+          overflowY: phone ? undefined : 'auto',
+          maxHeight: phone ? undefined : '60vh',
+        }}
+      >
+        <SpecTable
+          rows={result.rows}
+          outputs={level.spec.outputs}
+          inputs={level.spec.inputs}
+          resolved={resolved}
+        />
+      </section>
+    ) : null
 
   const specBlock = (
     <aside
@@ -674,7 +710,7 @@ export function LevelScreen({
               All levels
             </button>
           ) : null}
-          {result ? <CaseTicker passed={passed} total={total} /> : null}
+          {level.spec.rows.length > 0 ? <CaseTicker passed={passed} total={total} /> : null}
           <HintButton
             tier={hintTier}
             level={level}
@@ -683,9 +719,6 @@ export function LevelScreen({
             showCopy={false}
             onRequest={revealHint}
           />
-          <button type="button" onClick={runCircuit} style={primaryButton}>
-            Run
-          </button>
           <button
             type="button"
             onClick={() => dispatch({ type: 'UNDO' })}
