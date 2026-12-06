@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
 import { NODE_W, pinPoint, wireError } from '../game/board'
@@ -9,6 +8,17 @@ import { GateShape, SwitchNode, BulbNode } from './GateShape'
 import { WirePath } from './WirePath'
 
 const PADDING = 40
+
+/**
+ * `wireError` speaks in engine terms ("Unknown source node."). Players only
+ * ever see switches, bulbs, gates and wires, so translate at the UI boundary.
+ */
+function playerWireMessage(error: string): string {
+  if (/unknown (source|target) node/i.test(error)) {
+    return 'That wire has nothing on one end.'
+  }
+  return error
+}
 
 type BoardProps = {
   state: BoardState
@@ -84,9 +94,6 @@ export function Board({
   const sw = level.board.w + 2 * PADDING
   const sh = level.board.h + 2 * PADDING
 
-  /* Selection is a board-local concern: the reducer only owns the circuit. */
-  const [selectedId, setSelectedId] = useState<NodeId | null>(state.selected)
-
   /* Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
   for (const n of state.circuit.nodes) {
@@ -117,13 +124,12 @@ export function Board({
     }
 
     const error = wireError(state, pin)
-    if (error) onWireRejected?.(error)
+    if (error) onWireRejected?.(playerWireMessage(error))
     dispatch({ type: 'COMPLETE_WIRE', pin })
   }
 
   function selectNode(node: CircuitNode) {
-    setSelectedId(node.id)
-    dispatch({ type: 'MOVE_NODE', id: node.id, x: node.x, y: node.y })
+    dispatch({ type: 'SELECT_NODE', id: node.id })
   }
 
   function handleBoardKey(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -136,11 +142,11 @@ export function Board({
     }
 
     if (event.key === 'Delete' || event.key === 'Backspace') {
-      const selectedNode = state.circuit.nodes.find(node => node.id === selectedId)
-      if (!selectedNode) return
+      const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
+      // Switches and bulbs are level furniture: only gates and chips are deletable.
+      if (!selectedNode || (selectedNode.kind !== 'gate' && selectedNode.kind !== 'chip')) return
       event.preventDefault()
       dispatch({ type: 'DELETE_NODE', id: selectedNode.id })
-      setSelectedId(null)
     }
   }
 
@@ -209,12 +215,7 @@ export function Board({
             x={out.x}
             y={out.y}
             highlight={highlight.has(out.id)}
-            lit={values?.[out.label] === 1 || pulse}
-            selected={selectedId === out.id}
-            onSelect={() => {
-              const node = nodeMap.get(out.id)
-              if (node) selectNode(node)
-            }}
+            lit={values?.[out.label] === 1}
             onPinClick={handlePin}
           />
         ))}
@@ -227,7 +228,7 @@ export function Board({
               key={node.id}
               node={node as CircuitNode & { kind: 'gate' }}
               highlight={highlight.has(node.id)}
-              selected={selectedId === node.id}
+              selected={state.selected === node.id}
               onSelect={() => selectNode(node)}
               onPinClick={handlePin}
             />

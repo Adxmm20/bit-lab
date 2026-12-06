@@ -46,11 +46,12 @@ describe('resultFor', () => {
     expect(result.gates).toBe(2)
   })
 
-  it('records an unsolved attempt as unsolved with its real gate count', () => {
+  it('records an unsolved attempt as unsolved with its real gate count and no stars', () => {
     const spec = evaluateSpec({ nodes: [], wires: [] }, l1.spec)
     const result = resultFor(l1, { nodes: [], wires: [] }, spec, false)
 
     expect(result.solved).toBe(false)
     expect(result.gates).toBe(0)
+    expect(result.stars).toBe(0)
   })
 })

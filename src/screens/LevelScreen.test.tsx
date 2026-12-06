@@ -238,6 +238,35 @@ describe('LevelScreen', () => {
     expect(screen.getByRole('button', { name: /undo/i })).toBeDisabled()
   })
 
+  it('undoes the gate placement after a cancelled wire in one press', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    expect(screen.getByLabelText('gate NOT')).toBeInTheDocument()
+
+    // Touch a pin, then cancel: neither may consume the real edit.
+    await user.click(screen.getByLabelText('output pin A'))
+    await user.click(screen.getByLabelText('output pin A'))
+
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+
+    expect(screen.queryByLabelText('gate NOT')).not.toBeInTheDocument()
+  })
+
+  it('keeps the truth table on screen when a gate is selected', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    expect(screen.getByRole('table')).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('gate NOT'))
+
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
   it('undoes a completed wire in one step and leaves the gate in place', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)
@@ -266,11 +295,13 @@ describe('LevelScreen', () => {
     expect(within(panel).getByRole('button', { name: /next/i })).toBeInTheDocument()
   })
 
-  it('pulses the wires and warms the bulb before the solved panel appears', async () => {
+  it('pulses the wires before the solved panel appears', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l1} />)
 
     await buildDirectWire(user)
+    // Light the bulb for real: A = 1, Y = 1. The pulse must not fake it.
+    await user.click(screen.getByRole('button', { name: 'switch A' }))
     await user.click(screen.getByRole('button', { name: /run/i }))
 
     expect(screen.getByLabelText('circuit board area')).toHaveAttribute('data-pulse', 'true')

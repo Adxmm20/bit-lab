@@ -78,27 +78,40 @@ describe('saveProgress', () => {
 
 describe('mergeResult', () => {
   it('keeps the best gate count on replay', () => {
-    const p = mergeResult(empty, { levelId: 'x', stars: 2, gates: 9 } as LevelResult)
-    expect(mergeResult(p, { levelId: 'x', stars: 3, gates: 6 } as LevelResult).levels.x).toEqual({
+    const p = mergeResult(empty, { levelId: 'x', solved: true, stars: 2, gates: 9 } as LevelResult)
+    expect(mergeResult(p, { levelId: 'x', solved: true, stars: 3, gates: 6 } as LevelResult).levels.x).toEqual({
       stars: 3,
       bestGates: 6,
     })
   })
 
   it('never downgrades stars or gate counts', () => {
-    const p = mergeResult(empty, { levelId: 'x', stars: 3, gates: 4 } as LevelResult)
-    const after = mergeResult(p, { levelId: 'x', stars: 1, gates: 12 } as LevelResult)
+    const p = mergeResult(empty, { levelId: 'x', solved: true, stars: 3, gates: 4 } as LevelResult)
+    const after = mergeResult(p, { levelId: 'x', solved: true, stars: 1, gates: 12 } as LevelResult)
 
     expect(after.levels.x).toEqual({ stars: 3, bestGates: 4 })
   })
 
   it('adds a new level without touching the others', () => {
-    const p = mergeResult(empty, { levelId: 'a', stars: 1, gates: 2 } as LevelResult)
-    const after = mergeResult(p, { levelId: 'b', stars: 2, gates: 3 } as LevelResult)
+    const p = mergeResult(empty, { levelId: 'a', solved: true, stars: 1, gates: 2 } as LevelResult)
+    const after = mergeResult(p, { levelId: 'b', solved: true, stars: 2, gates: 3 } as LevelResult)
 
     expect(after.levels).toEqual({
       a: { stars: 1, bestGates: 2 },
       b: { stars: 2, bestGates: 3 },
     })
+  })
+
+  it('never records an unsolved result', () => {
+    const unsolved = {
+      levelId: 'x',
+      solved: false,
+      withinPar: true,
+      hintFree: true,
+      stars: 0,
+      gates: 0,
+    } as LevelResult
+
+    expect(mergeResult(empty, unsolved)).toEqual(empty)
   })
 })
