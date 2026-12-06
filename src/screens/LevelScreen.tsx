@@ -169,6 +169,19 @@ export function LevelScreen({
     return () => window.removeEventListener('keydown', onKey)
   }, [solved])
 
+  /*
+   * A spotlight describes one exact circuit. The moment the player moves,
+   * adds, deletes or rewires anything, that snapshot is stale — and a freshly
+   * placed gate must not arrive already faded. Dismiss it instead.
+   */
+  const lastCircuit = useRef(state.circuit)
+  useEffect(() => {
+    if (lastCircuit.current === state.circuit) return
+    lastCircuit.current = state.circuit
+    setHighlight(null)
+    setHintOpen(false)
+  }, [state.circuit])
+
   function place(kind: GateKind) {
     const gates = state.circuit.nodes.filter(n => n.kind === 'gate').length
     const { x, y } = gateSlot(level, gates)
