@@ -48,6 +48,16 @@ describe('Board wiring affordances', () => {
     expect(screen.getByLabelText('output pin B')).toHaveAttribute('data-pending', 'false')
   })
 
+  it('does not mark the part’s own first input as the wire source', () => {
+    /* A gate's output is pin 0 and so is its first input. */
+    const pendingOnGate: BoardState = { ...idle, pendingWire: { node: 'g1', pin: 0 } }
+    render(<Board state={pendingOnGate} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+
+    expect(screen.getByLabelText('output pin G1')).toHaveAttribute('data-pending', 'true')
+    expect(screen.getByLabelText('input pin G10')).toHaveAttribute('data-pending', 'false')
+    expect(screen.getByLabelText('input pin G11')).toHaveAttribute('data-pending', 'false')
+  })
+
   it('never advertises an input on the part the wire started from', () => {
     const pendingOnGate: BoardState = {
       ...idle,

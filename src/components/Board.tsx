@@ -720,7 +720,13 @@ export function Board({
   /** Halo state for one pin: the grey target halo and the pending-source halo. */
   function pinStateOf(pin: Pin, role: 'in' | 'out'): PinState {
     const pending = state.pendingWire
-    const pendingHere = !!pending && pending.node === pin.node && pending.pin === pin.pin
+    /*
+     * The role is part of the pin's identity here: a wire always leaves an
+     * output, and a gate's output is pin 0 — the same number as its first
+     * input. Without `role` the own input lit up as if it were the source.
+     */
+    const pendingHere =
+      !!pending && role === 'out' && pending.node === pin.node && pending.pin === pin.pin
     const hovered =
       directManipulation &&
       !pending &&
