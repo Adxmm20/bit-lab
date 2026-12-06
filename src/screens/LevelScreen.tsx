@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
-import { boardReducer, snapToGrid, GATE_W, GATE_H_DOUBLE } from '../game/board'
+import { boardReducer, nextGateSlot } from '../game/board'
 import { evaluateSpec } from '../engine/truth'
 import type { SpecResult } from '../engine/truth'
 import { failingOutputs, spotlight } from '../engine/cone'
@@ -68,17 +68,6 @@ function nextGateId(circuit: Circuit): string {
   let n = 1
   while (used.has(`g${n}`)) n++
   return `g${n}`
-}
-
-/**
- * Place new gates down the middle of the board, cascading so they do not stack
- * on top of each other. Dragging is a later task; this keeps placement usable.
- */
-function gateSlot(level: Level, index: number): { x: number; y: number } {
-  const x = snapToGrid(level.board.w / 2 - GATE_W / 2)
-  const y = snapToGrid(72 + index * 72)
-  const maxY = Math.max(24, level.board.h - GATE_H_DOUBLE - 24)
-  return { x, y: Math.min(y, maxY) }
 }
 
 function circuitUnchanged(a: Circuit, b: Circuit): boolean {
@@ -184,8 +173,7 @@ export function LevelScreen({
   }, [state.circuit])
 
   function place(kind: GateKind) {
-    const gates = state.circuit.nodes.filter(n => n.kind === 'gate').length
-    const { x, y } = gateSlot(level, gates)
+    const { x, y } = nextGateSlot(level.board, state.circuit.nodes)
     dispatch({
       type: 'ADD_NODE',
       node: { id: nextGateId(state.circuit), kind: 'gate', gate: kind, x, y },

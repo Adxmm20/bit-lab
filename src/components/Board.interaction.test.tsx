@@ -362,3 +362,59 @@ describe('Board wire rejection copy', () => {
     expect(note).not.toHaveTextContent(/node/i)
   })
 })
+
+/* ------------------------------------------------------------------ */
+/* Task 13 fix — pin 0 must not sit under pin 1's hit target.         */
+/* ------------------------------------------------------------------ */
+
+function bandOf(el: Element) {
+  const top = Number(el.getAttribute('y'))
+  const height = Number(el.getAttribute('height'))
+  return { top, height, bottom: top + height }
+}
+
+describe('Board input pin hit areas', () => {
+  it('gives a two-input gate two non-overlapping bands of at least 40px', () => {
+    render(<Board state={withGate} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+
+    const pin0 = screen.getByTestId('pin-g-in-0')
+    const pin1 = screen.getByTestId('pin-g-in-1')
+
+    expect(pin0.tagName.toLowerCase()).toBe('rect')
+    expect(pin1.tagName.toLowerCase()).toBe('rect')
+
+    const band0 = bandOf(pin0)
+    const band1 = bandOf(pin1)
+    expect(band0.height).toBeGreaterThanOrEqual(40)
+    expect(band1.height).toBeGreaterThanOrEqual(40)
+    expect(band0.bottom).toBeLessThanOrEqual(band1.top)
+  })
+
+  it('keeps each visible dot inside its own band', () => {
+    render(<Board state={withGate} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+
+    for (const pin of [0, 1]) {
+      const band = bandOf(screen.getByTestId(`pin-g-in-${pin}`))
+      const dotY = Number(screen.getByTestId(`pin-dot-g-in-${pin}`).getAttribute('cy'))
+      expect(dotY).toBeGreaterThan(band.top)
+      expect(dotY).toBeLessThan(band.bottom)
+    }
+  })
+
+  it('wires pin 0 when pin 0 is clicked, not its neighbour', async () => {
+    const dispatch = vi.fn()
+    const user = userEvent.setup()
+    render(<Board state={pending} dispatch={dispatch} level={l3} highlight={new Set()} />)
+
+    await user.click(screen.getByTestId('pin-g-in-0'))
+
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'COMPLETE_WIRE',
+      pin: { node: 'g', pin: 0 },
+    })
+    expect(dispatch).not.toHaveBeenCalledWith({
+      type: 'COMPLETE_WIRE',
+      pin: { node: 'g', pin: 1 },
+    })
+  })
+})

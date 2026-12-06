@@ -1,19 +1,24 @@
+import type React from 'react'
 import type { CircuitNode, Bit, Pin } from '../engine/types'
-import { GATE_W, GATE_H_SINGLE, GATE_H_DOUBLE, NODE_W, NODE_H, pinPoint } from '../game/board'
+import { GATE_W, GATE_H_SINGLE, GATE_H_DOUBLE, NODE_W, NODE_H, pinPoint, inputHitBand } from '../game/board'
 import { gateInputCount } from '../engine/gates'
 
 export const PIN_R = 5
 export const TOUCH_R = 22
+
+/** How far an input pin's hit band reaches out from the gate's left edge. */
+export const HIT_OUT = 22
 
 const LABEL_OFFSET = 4
 
 type PinHandler = (pin: Pin, role: 'in' | 'out') => void
 
 /**
- * One pin with a 44px touch target. The visible dot shares the target's click
+ * One pin with a generous hit area. The visible dot shares the target's click
  * handler, so tapping the dot wires instead of bubbling to the switch body.
- * The hit circle is focusable and treats Enter/Space as a click, which is what
- * makes the board playable without a pointer.
+ * Gate inputs use a tiled band (see `inputHitBand`); everything else keeps a
+ * circle. The hit area is focusable and treats Enter/Space as a click, which
+ * is what makes the board playable without a pointer.
  */
 type PinTargetProps = {
   node: string
@@ -23,35 +28,55 @@ type PinTargetProps = {
   y: number
   label: string
   onPinClick?: PinHandler
+  /** A tiled band instead of a circle, used for gate inputs. */
+  hitArea?: { x: number; y: number; width: number; height: number }
 }
 
-function PinTarget({ node, pin, role, x, y, label, onPinClick }: PinTargetProps) {
+function PinTarget({ node, pin, role, x, y, label, onPinClick, hitArea }: PinTargetProps) {
   const activate = () => onPinClick?.({ node, pin }, role)
+  const stopAndActivate = (event: React.MouseEvent) => {
+    event.stopPropagation()
+    activate()
+  }
+  const handleKey = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    event.stopPropagation()
+    activate()
+  }
 
   return (
     <g>
-      <circle
-        cx={x}
-        cy={y}
-        r={TOUCH_R}
-        fill="transparent"
-        style={{ cursor: 'pointer' }}
-        role="button"
-        tabIndex={0}
-        aria-label={label}
-        data-testid={`pin-${node}-${role}-${pin}`}
-        onClick={event => {
-          event.stopPropagation()
-          activate()
-        }}
-        onKeyDown={event => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            event.stopPropagation()
-            activate()
-          }
-        }}
-      />
+      {hitArea ? (
+        <rect
+          x={hitArea.x}
+          y={hitArea.y}
+          width={hitArea.width}
+          height={hitArea.height}
+          fill="transparent"
+          style={{ cursor: 'pointer' }}
+          role="button"
+          tabIndex={0}
+          aria-label={label}
+          data-testid={`pin-${node}-${role}-${pin}`}
+          onClick={stopAndActivate}
+          onKeyDown={handleKey}
+        />
+      ) : (
+        <circle
+          cx={x}
+          cy={y}
+          r={TOUCH_R}
+          fill="transparent"
+          style={{ cursor: 'pointer' }}
+          role="button"
+          tabIndex={0}
+          aria-label={label}
+          data-testid={`pin-${node}-${role}-${pin}`}
+          onClick={stopAndActivate}
+          onKeyDown={handleKey}
+        />
+      )}
       <circle
         cx={x}
         cy={y}
@@ -59,10 +84,7 @@ function PinTarget({ node, pin, role, x, y, label, onPinClick }: PinTargetProps)
         fill="#94a3b8"
         style={{ cursor: 'pointer' }}
         data-testid={`pin-dot-${node}-${role}-${pin}`}
-        onClick={event => {
-          event.stopPropagation()
-          activate()
-        }}
+        onClick={stopAndActivate}
       />
     </g>
   )
@@ -133,18 +155,27 @@ export function GateShape({ node, highlight, dimmed, selected, onSelect, onPinCl
       </text>
 
       {/* Input pins */}
-      {inputPins.map(p => (
-        <PinTarget
-          key={`in-${p.pin}`}
-          node={node.id}
-          pin={p.pin}
-          role="in"
-          x={p.x}
-          y={p.y}
-          label={`input pin ${node.id.toUpperCase()}${p.pin}`}
-          onPinClick={onPinClick}
-        />
-      ))}
+      {inputPins.map(p => {
+        const band = inputHitBand(p.pin, inputCount, h)
+        return (
+          <PinTarget
+            key={`in-${p.pin}`}
+            node={node.id}
+            pin={p.pin}
+            role="in"
+            x={p.x}
+            y={p.y}
+            label={`input pin ${node.id.toUpperCase()}${p.pin}`}
+            onPinClick={onPinClick}
+            hitArea={{
+              x: p.x - HIT_OUT,
+              y: node.y + band.top,
+              width: HIT_OUT + PIN_R,
+              height: band.height,
+            }}
+          />
+        )
+      })}
 
       {/* Output pin */}
       <PinTarget

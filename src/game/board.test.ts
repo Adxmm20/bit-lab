@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { boardReducer, snapToGrid, wireError } from './board'
+import { boardReducer, nextGateSlot, nodeBox, snapToGrid, wireError } from './board'
 import type { BoardState } from './board'
 import type { Circuit, CircuitNode, Wire } from '../engine/types'
 import { validateCircuit } from '../engine/graph'
@@ -366,7 +366,6 @@ describe('UNDO', () => {
 })
 
 /* ---------- RESET ---------- */
-
 describe('RESET', () => {
   it('replaces the circuit and clears history, pendingWire, and selected', () => {
     const fresh: Circuit = { nodes: [], wires: [] }
@@ -401,5 +400,58 @@ describe('unknown action', () => {
   it('returns state unchanged', () => {
     const s = boardReducer(empty, { type: 'UNKNOWN' } as never)
     expect(s).toEqual(empty)
+  })
+})
+
+/* ---------- nextGateSlot ---------- */
+
+function placeGates(count: number, board: { w: number; h: number }): CircuitNode[] {
+  const nodes: CircuitNode[] = []
+  for (let i = 0; i < count; i++) {
+    const { x, y } = nextGateSlot(board, nodes)
+    nodes.push({ id: `g${i + 1}`, kind: 'gate', gate: 'AND', x, y })
+  }
+  return nodes
+}
+
+function boxesOverlap(a: CircuitNode, b: CircuitNode): boolean {
+  const box = nodeBox(a)
+  const other = nodeBox(b)
+  return (
+    box.x < other.x + other.w &&
+    box.x + box.w > other.x &&
+    box.y < other.y + other.h &&
+    box.y + box.h > other.y
+  )
+}
+
+describe('nextGateSlot', () => {
+  it('places five gates on a 720x400 board with no overlaps', () => {
+    const nodes = placeGates(5, { w: 720, h: 400 })
+
+    expect(nodes).toHaveLength(5)
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        expect(boxesOverlap(nodes[i], nodes[j])).toBe(false)
+      }
+    }
+  })
+
+  it('places four gates on level 4’s 720x320 board with no overlaps', () => {
+    const nodes = placeGates(4, { w: 720, h: 320 })
+
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        expect(boxesOverlap(nodes[i], nodes[j])).toBe(false)
+      }
+    }
+  })
+
+  it('skips a slot that an existing node already occupies', () => {
+    const blocked: CircuitNode = { id: 'x', kind: 'gate', gate: 'AND', x: 144, y: 24 }
+    const { x, y } = nextGateSlot({ w: 720, h: 400 }, [blocked])
+
+    expect({ x, y }).not.toEqual({ x: 144, y: 24 })
+    expect(boxesOverlap(blocked, { ...blocked, id: 'new', x, y })).toBe(false)
   })
 })

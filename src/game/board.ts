@@ -68,6 +68,95 @@ export function pinPoint(node: CircuitNode, pin: number, role: 'in' | 'out'): { 
   return { x: node.x + GATE_W, y: node.y + chipH / 2 }
 }
 
+/**
+ * Vertical band, in gate-local coordinates, owned by input `index` of `count`.
+ * Bands tile without overlapping and each is at least MIN_PIN_HIT_H tall, so on
+ * a two-input gate pin 0 is never underneath pin 1's target.
+ */
+export const MIN_PIN_HIT_H = 40
+
+export function inputHitBand(index: number, count: number, h: number) {
+  const height = Math.max(MIN_PIN_HIT_H, h / count)
+  const top = h / 2 - (height * count) / 2 + index * height
+  return { top, height }
+}
+
+/* ---------- Auto-placement ---------- */
+
+/** Clear space kept between a placed gate and the board edges. */
+const PLACE_EDGE = 24
+/** Clear space kept between a placed gate and the switches/bulbs in the side margins. */
+const PLACE_SIDE = 56
+/** Grid steps: wide enough that neighbouring gates' pin targets never touch. */
+const PLACE_STEP_X = 144
+const PLACE_STEP_Y = 96
+/** Breathing room required between a new gate and every existing node. */
+const PLACE_GAP = 8
+
+export type NodeBox = { x: number; y: number; w: number; h: number }
+
+/** Axis-aligned box a node occupies on the board. */
+export function nodeBox(node: CircuitNode): NodeBox {
+  if (node.kind === 'gate') {
+    const h = gateInputCount(node.gate) === 1 ? GATE_H_SINGLE : GATE_H_DOUBLE
+    return { x: node.x, y: node.y, w: GATE_W, h }
+  }
+  if (node.kind === 'chip') {
+    return { x: node.x, y: node.y, w: GATE_W, h: GATE_H_DOUBLE }
+  }
+  return { x: node.x, y: node.y, w: NODE_W, h: NODE_H }
+}
+
+function boxesOverlap(a: NodeBox, b: NodeBox, gap: number): boolean {
+  return (
+    a.x < b.x + b.w + gap &&
+    a.x + a.w + gap > b.x &&
+    a.y < b.y + b.h + gap &&
+    a.y + a.h + gap > b.y
+  )
+}
+
+function overlapArea(a: NodeBox, b: NodeBox): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+  return w > 0 && h > 0 ? w * h : 0
+}
+
+/**
+ * First free slot for a new gate, scanning left to right then top to bottom.
+ * The side margins hold the spec's switches and bulbs, so the scan starts and
+ * ends inside them. If the board is genuinely full, return the slot that
+ * overlaps the least rather than stacking exactly on the last gate.
+ */
+export function nextGateSlot(
+  board: { w: number; h: number },
+  nodes: CircuitNode[],
+): { x: number; y: number } {
+  const boxes = nodes.map(nodeBox)
+  const firstX = snapToGrid(88 + PLACE_SIDE)
+  const lastX = Math.max(firstX, snapToGrid(board.w - 8 - GATE_W - PLACE_SIDE))
+  const firstY = snapToGrid(PLACE_EDGE)
+  const lastY = Math.max(firstY, snapToGrid(board.h - PLACE_EDGE - GATE_H_DOUBLE))
+
+  let best = { x: firstX, y: firstY }
+  let bestOverlap = Number.POSITIVE_INFINITY
+
+  for (let y = firstY; y <= lastY; y += PLACE_STEP_Y) {
+    for (let x = firstX; x <= lastX; x += PLACE_STEP_X) {
+      const slot: NodeBox = { x, y, w: GATE_W, h: GATE_H_DOUBLE }
+      if (!boxes.some(box => boxesOverlap(slot, box, PLACE_GAP))) return { x, y }
+
+      const area = boxes.reduce((sum, box) => sum + overlapArea(slot, box), 0)
+      if (area < bestOverlap) {
+        bestOverlap = area
+        best = { x, y }
+      }
+    }
+  }
+
+  return best
+}
+
 function pushHistory(circuit: Circuit, history: Circuit[]): Circuit[] {
   const next = [...history, circuit]
   if (next.length > MAX_HISTORY) next.shift()
