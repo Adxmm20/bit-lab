@@ -156,6 +156,20 @@ describe('LevelScreen hints', () => {
     expect(document.querySelectorAll('[data-dimmed="true"]')).toHaveLength(0)
   })
 
+  it('clears the spotlight when the board changes underneath it', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l3} />)
+
+    await buildHalfWiredAnd(user)
+    await user.click(hintButton())
+    await user.click(hintButton())
+    expect(document.querySelectorAll('[data-dimmed="true"]').length).toBeGreaterThan(0)
+
+    await user.click(screen.getByTestId('palette-AND'))
+
+    expect(document.querySelectorAll('[data-dimmed="true"]')).toHaveLength(0)
+  })
+
   it('dims without moving a single wire', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l3} />)
