@@ -6,6 +6,33 @@ import { l8 } from '../game/levels/08-four-bit-adder'
 
 type User = ReturnType<typeof userEvent.setup>
 
+/** How far a pin target reaches past a node's left and right edges. */
+const PIN_REACH = 22
+
+type Box = { x: number; y: number; w: number; h: number }
+
+/** Read a node's body box from its rendered SVG. */
+function bodyBox(node: Element): Box {
+  const rect = node.querySelector('rect')
+  if (!rect) throw new Error('node has no body rect')
+  return {
+    x: Number(rect.getAttribute('x')),
+    y: Number(rect.getAttribute('y')),
+    w: Number(rect.getAttribute('width')),
+    h: Number(rect.getAttribute('height')),
+  }
+}
+
+/** The area a node's pin targets cover: its body plus 22px on each side. */
+function pinBox(box: Box): Box {
+  return { x: box.x - PIN_REACH, y: box.y, w: box.w + PIN_REACH * 2, h: box.h }
+}
+
+function boxesIntersect(a: Box, b: Box): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y
+}
+
+
 /**
  * A chip's aria-label names its role and its place in the chip's own pin list:
  * `input pin C10` is the first input of chip c1, `output pin C11` its second
@@ -95,6 +122,48 @@ describe('LevelScreen with chips', () => {
     expect(screen.getByLabelText('chip Full Adder')).toHaveAttribute('data-dimmed', 'false')
     expect(screen.getByRole('button', { name: 'switch A0' })).toHaveAttribute('data-dimmed', 'false')
     expect(screen.getByRole('button', { name: 'switch B0' })).toHaveAttribute('data-dimmed', 'true')
+  })
+
+  it('places a gate clear of every chip’s pin bands', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l8} />)
+
+    for (let i = 0; i < 4; i++) {
+      await user.click(screen.getByRole('button', { name: 'Full Adder' }))
+    }
+    await user.click(screen.getByTestId('palette-NOT'))
+
+    // Read the placed coordinates from the board rather than assuming where
+    // the free-slot search put anything.
+    const boxes = [
+      ...['c1', 'c2', 'c3', 'c4'].map(id =>
+        pinBox(bodyBox(screen.getByTestId(`chip-${id}`))),
+      ),
+      pinBox(bodyBox(screen.getByLabelText('gate NOT'))),
+    ]
+
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        expect(boxesIntersect(boxes[i], boxes[j])).toBe(false)
+      }
+    }
+  })
+
+  it('starts a wire from chip4’s output, not the gate that shares its band', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l8} />)
+
+    for (let i = 0; i < 4; i++) {
+      await user.click(screen.getByRole('button', { name: 'Full Adder' }))
+    }
+    await user.click(screen.getByTestId('palette-NOT'))
+
+    // Chip4's S output is external pin 3. If a gate's input band sits on top
+    // of that dot, this click would start a wire from the gate's input instead.
+    await user.click(screen.getByLabelText(chipPin(4, 'out', 0)))
+    await user.click(screen.getByLabelText('input pin S0'))
+
+    expect(screen.getAllByTestId('wire')).toHaveLength(1)
   })
 
   it('shows a wrong count when a carry is missing', async () => {

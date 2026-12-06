@@ -1,6 +1,7 @@
 import type { Circuit, CircuitNode, NodeId, Pin, Bit, Wire, ChipMap } from '../engine/types'
 import { circuitInputs, circuitOutputs, inputPinsOf, outputPinsOf, pinKey } from '../engine/graph'
 import { gateInputCount } from '../engine/gates'
+import { chipPins } from './chips'
 
 export type BoardState = {
   circuit: Circuit
@@ -45,6 +46,13 @@ export const CHIP_MIN_H = 96
 export const CHIP_PIN_GAP = 32
 
 /**
+ * How far a pin target reaches past a node's left and right edges. Gate and
+ * chip pin bands use this, so placement must keep two pin-bearing bodies this
+ * far apart on each side: 44px of clear air between bodies in total.
+ */
+export const PIN_REACH = 22
+
+/**
  * Horizontal gap between placed chips. Each chip's pin targets reach 22px past
  * its edge, so neighbouring chips need at least 44px of clear air between their
  * bodies or one chip's output band would sit on top of the next chip's input
@@ -56,21 +64,33 @@ export const CHIP_STEP_X = 192
 export type ChipPinCounts = { inputs: number; outputs: number }
 
 /**
- * Pin counts for a chip node, read from the chip map that drives evaluation.
- * `chipPins(levelId)` reports the same counts, but from the reference circuit;
- * neither is a source of *external* pin numbers. For wiring and rendering, a
- * chip's pins are the typed list `inputPinsOf`/`outputPinsOf` return: inputs
- * 0..n-1 then outputs n..n+m-1.
+ * Pin counts for a chip node. Prefers the chip map that drives evaluation;
+ * without one it falls back to the level registry, so a Board rendered without
+ * a `chips` prop still knows a full adder has three inputs and two outputs.
+ *
+ * `chipPins(levelId)` reports these same counts from the reference circuit;
+ * neither source is a source of *external* pin numbers. For wiring and
+ * rendering, a chip's pins are the typed list `inputPinsOf`/`outputPinsOf`
+ * return: inputs 0..n-1 then outputs n..n+m-1.
  */
 export function chipCountsOf(
   node: CircuitNode & { kind: 'chip' },
   chips?: ChipMap,
 ): ChipPinCounts {
   const circuit = chips?.[node.levelId]
-  if (!circuit) return { inputs: 0, outputs: 0 }
-  return {
-    inputs: circuitInputs(circuit).length,
-    outputs: circuitOutputs(circuit).length,
+  if (circuit) {
+    return {
+      inputs: circuitInputs(circuit).length,
+      outputs: circuitOutputs(circuit).length,
+    }
+  }
+
+  try {
+    const pins = chipPins(node.levelId)
+    return { inputs: pins.inputs.length, outputs: pins.outputs.length }
+  } catch {
+    // An unknown level id cannot be a chip; render it pinless rather than throw.
+    return { inputs: 0, outputs: 0 }
   }
 }
 
@@ -87,10 +107,22 @@ export function chipHeight({ inputs, outputs }: ChipPinCounts): number {
  * - Chip pins are spread down the left (inputs) and right (outputs) edges by
  *   their declared counts, centred vertically. Chip `pin` values are the
  *   external numbers from `inputPinsOf`/`outputPinsOf`, so outputs start at
- *   `counts.inputs`, not 0.
+ *   `counts.inputs`, not 0. A chip has no safe default layout, so its counts
+ *   are required.
  * - Input nodes have their output pin (pin 0) at centre-right.
  * - Output nodes have their input pin (pin 0) at centre-left.
  */
+export function pinPoint(
+  node: CircuitNode & { kind: 'chip' },
+  pin: number,
+  role: 'in' | 'out',
+  counts: ChipPinCounts,
+): { x: number; y: number }
+export function pinPoint(
+  node: Exclude<CircuitNode, { kind: 'chip' }>,
+  pin: number,
+  role: 'in' | 'out',
+): { x: number; y: number }
 export function pinPoint(
   node: CircuitNode,
   pin: number,
@@ -113,7 +145,7 @@ export function pinPoint(
     return { x: node.x + GATE_W, y: node.y + h / 2 }
   }
 
-  const chip = counts ?? { inputs: 2, outputs: 1 }
+  const chip = counts ?? chipCountsOf(node)
   const h = chipHeight(chip)
   if (role === 'in') {
     const spacing = h / (chip.inputs + 1)
@@ -146,8 +178,10 @@ const PLACE_SIDE = 56
 /** Grid steps: wide enough that neighbouring gates' pin targets never touch. */
 const PLACE_STEP_X = 144
 const PLACE_STEP_Y = 96
-/** Breathing room required between a new gate and every existing node. */
+/** Breathing room required vertically between a new part and every existing node. */
 const PLACE_GAP = 8
+/** Clear air two pin-bearing bodies need so their 22px pin bands never overlap. */
+const PIN_CLEARANCE = PIN_REACH * 2
 
 export type NodeBox = { x: number; y: number; w: number; h: number }
 
@@ -163,12 +197,20 @@ export function nodeBox(node: CircuitNode, chips?: ChipMap): NodeBox {
   return { x: node.x, y: node.y, w: NODE_W, h: NODE_H }
 }
 
-function boxesOverlap(a: NodeBox, b: NodeBox, gap: number): boolean {
+/**
+ * Whether two node bodies leave room for both nodes' pin targets.
+ *
+ * Pin bands reach 22px past the left and right edges, so two pin-bearing
+ * bodies need 44px of horizontal clear air; anything less and one node's band
+ * paints (and hit-tests) on top of the other's pin. Vertically the bands stay
+ * within the body, so the smaller PLACE_GAP is enough.
+ */
+function boxesClear(a: NodeBox, b: NodeBox): boolean {
   return (
-    a.x < b.x + b.w + gap &&
-    a.x + a.w + gap > b.x &&
-    a.y < b.y + b.h + gap &&
-    a.y + a.h + gap > b.y
+    a.x + a.w + PIN_CLEARANCE <= b.x ||
+    b.x + b.w + PIN_CLEARANCE <= a.x ||
+    a.y + a.h + PLACE_GAP <= b.y ||
+    b.y + b.h + PLACE_GAP <= a.y
   )
 }
 
@@ -185,8 +227,10 @@ function overlapArea(a: NodeBox, b: NodeBox): number {
  * overlaps the least rather than stacking exactly on the last gate.
  *
  * `size` is the footprint of the part being placed, so a chip reserves its own
- * wider, taller box instead of a gate's. Existing chips are measured against
- * the chip map so placement never hides one behind another.
+ * wider, taller box instead of a gate's. Every candidate slot is checked
+ * against existing nodes with `boxesClear`, which reserves the pin-band reach
+ * as well as the body — so a gate can never land where its input band covers a
+ * chip's output dot.
  */
 export function nextGateSlot(
   board: { w: number; h: number },
@@ -212,7 +256,7 @@ export function nextGateSlot(
   for (let y = firstY; y <= lastY; y += step.y) {
     for (let x = firstX; x <= lastX; x += step.x) {
       const slot: NodeBox = { x, y, w: size.w, h: size.h }
-      if (!boxes.some(box => boxesOverlap(slot, box, PLACE_GAP))) return { x, y }
+      if (boxes.every(box => boxesClear(slot, box))) return { x, y }
 
       const area = boxes.reduce((sum, box) => sum + overlapArea(slot, box), 0)
       if (area < bestOverlap) {
@@ -278,9 +322,10 @@ export function wireError(state: BoardState, target: Pin, chips?: ChipMap): stri
 }
 
 /**
- * The board reducer, with no chip context: chips keep the permissive wiring
- * they had before chips were playable. `boardReducerWith` is the version the
- * level screen uses, where a chip's real pin count must be enforced.
+ * The board reducer without chip context. Without a map a chip has no
+ * enumerable pins, so `wireError` rejects every wire touching one. Use
+ * `boardReducerWith` wherever chips can be on the board, so their real pin
+ * counts decide what is allowed.
  */
 export function boardReducer(state: BoardState, action: BoardAction): BoardState {
   return reduce(state, action)

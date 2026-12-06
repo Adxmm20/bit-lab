@@ -3,9 +3,11 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ChipShape } from './ChipShape'
 import { Palette } from './Palette'
-import type { CircuitNode } from '../engine/types'
-import { outputPinsOf } from '../engine/graph'
+import type { Circuit, CircuitNode } from '../engine/types'
+import { inputPinsOf, outputPinsOf } from '../engine/graph'
 import { chipCircuits } from '../game/levels'
+
+const chips = chipCircuits()
 
 const chipNode: CircuitNode & { kind: 'chip' } = {
   id: 'C',
@@ -16,9 +18,7 @@ const chipNode: CircuitNode & { kind: 'chip' } = {
 }
 
 function renderChip(props: Partial<Parameters<typeof ChipShape>[0]> = {}) {
-  return render(
-    <ChipShape node={chipNode} title="Full Adder" inputs={3} outputs={2} {...props} />,
-  )
+  return render(<ChipShape node={chipNode} title="Full Adder" chips={chips} {...props} />)
 }
 
 function bandOf(el: Element) {
@@ -39,41 +39,73 @@ describe('ChipShape', () => {
     expect(screen.getByLabelText('output pin C1')).toBeInTheDocument()
   })
 
-  it('uses the external pin numbers outputPinsOf reports, not ordinal pins', () => {
+  it('wires the exact pins inputPinsOf and outputPinsOf report', async () => {
     // A chip's pins are one typed list: inputs 0..n-1, outputs n..n+m-1.
     // Task 14's review flagged that chipPins uses reference-circuit numbers;
-    // a chip rendered in a level must wire with these external numbers.
+    // a chip rendered in a level must wire with the helpers' external numbers.
     const onPinClick = vi.fn()
+    const user = userEvent.setup()
     renderChip({ onPinClick })
 
-    return (async () => {
-      const user = userEvent.setup()
-      await user.click(screen.getByLabelText('input pin C2'))
-      expect(onPinClick).toHaveBeenLastCalledWith({ node: 'C', pin: 2 }, 'in')
+    const inputs = inputPinsOf(chipNode, { chips })
+    const outputs = outputPinsOf(chipNode, { chips })
+    expect(inputs).toEqual([
+      { node: 'C', pin: 0 },
+      { node: 'C', pin: 1 },
+      { node: 'C', pin: 2 },
+    ])
+    expect(outputs).toEqual([
+      { node: 'C', pin: 3 },
+      { node: 'C', pin: 4 },
+    ])
 
-      await user.click(screen.getByLabelText('output pin C0'))
-      expect(onPinClick).toHaveBeenLastCalledWith({ node: 'C', pin: 3 }, 'out')
+    for (let ordinal = 0; ordinal < inputs.length; ordinal++) {
+      await user.click(screen.getByLabelText(`input pin C${ordinal}`))
+      expect(onPinClick).toHaveBeenLastCalledWith(inputs[ordinal], 'in')
+    }
+    for (let ordinal = 0; ordinal < outputs.length; ordinal++) {
+      await user.click(screen.getByLabelText(`output pin C${ordinal}`))
+      expect(onPinClick).toHaveBeenLastCalledWith(outputs[ordinal], 'out')
+    }
+  })
 
-      await user.click(screen.getByLabelText('output pin C1'))
-      expect(onPinClick).toHaveBeenLastCalledWith({ node: 'C', pin: 4 }, 'out')
+  it('takes its pin counts from the chip map, not from any stale prop', () => {
+    // Four inputs and one output: the pins must follow the mapped circuit even
+    // though it is not the full adder this component usually renders.
+    const wide: Circuit = {
+      nodes: [
+        { id: 'i0', kind: 'input', label: 'A', x: 0, y: 0 },
+        { id: 'i1', kind: 'input', label: 'B', x: 0, y: 0 },
+        { id: 'i2', kind: 'input', label: 'C', x: 0, y: 0 },
+        { id: 'i3', kind: 'input', label: 'D', x: 0, y: 0 },
+        { id: 'o0', kind: 'output', label: 'Y', x: 0, y: 0 },
+      ],
+      wires: [],
+    }
+    const node: CircuitNode & { kind: 'chip' } = {
+      id: 'C',
+      kind: 'chip',
+      levelId: 'wide',
+      x: 100,
+      y: 40,
+    }
 
-      expect(outputPinsOf(chipNode, { chips: chipCircuits() })).toEqual([
-        { node: 'C', pin: 3 },
-        { node: 'C', pin: 4 },
-      ])
-    })()
+    render(<ChipShape node={node} title="Wide" chips={{ wide }} />)
+
+    expect(screen.getByLabelText('input pin C3')).toBeInTheDocument()
+    expect(screen.queryByLabelText('input pin C4')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C0')).toBeInTheDocument()
+    expect(screen.queryByLabelText('output pin C1')).not.toBeInTheDocument()
   })
 
   it('gives every pin a non-overlapping hit band of at least 40px', () => {
     renderChip()
 
-    for (const [role, count] of [
-      ['in', 3],
-      ['out', 2],
+    for (const [role, pins] of [
+      ['in', [0, 1, 2]],
+      ['out', [3, 4]],
     ] as const) {
-      const bands = Array.from({ length: count }, (_, pin) =>
-        bandOf(screen.getByTestId(`pin-C-${role}-${role === 'in' ? pin : 3 + pin}`)),
-      )
+      const bands = pins.map(pin => bandOf(screen.getByTestId(`pin-C-${role}-${pin}`)))
       for (const band of bands) expect(band.height).toBeGreaterThanOrEqual(40)
       for (let i = 0; i < bands.length - 1; i++) {
         expect(bands[i].bottom).toBeLessThanOrEqual(bands[i + 1].top)

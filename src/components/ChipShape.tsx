@@ -1,6 +1,6 @@
-import type { CircuitNode } from '../engine/types'
+import type { ChipMap, CircuitNode } from '../engine/types'
+import { inputPinsOf, outputPinsOf } from '../engine/graph'
 import { CHIP_W, chipHeight, inputHitBand, pinPoint } from '../game/board'
-import type { ChipPinCounts } from '../game/board'
 import { HIT_OUT, PIN_R, PinTarget } from './GateShape'
 import type { PinHandler } from './GateShape'
 
@@ -8,10 +8,11 @@ type ChipShapeProps = {
   node: CircuitNode & { kind: 'chip' }
   /** The level's title, e.g. `Full Adder` — never the raw level id. */
   title: string
-  /** Declared input count. Pins are 0..inputs-1. */
-  inputs: number
-  /** Declared output count. Pins are inputs..inputs+outputs-1. */
-  outputs: number
+  /**
+   * The chip map that defines this chip's pins. Board always resolves an entry
+   * for the chip it draws, so the pin lists below are never empty by accident.
+   */
+  chips: ChipMap
   highlight?: boolean
   /** Outside the hint spotlight: fade it without moving it. */
   dimmed?: boolean
@@ -23,42 +24,30 @@ type ChipShapeProps = {
 /**
  * A chip is a part the player made, so it looks deliberately unlike a gate:
  * wider, with a heavier outline and the level's title where a gate prints its
- * name. Pins follow the same external numbering the engine wires with —
- * inputs first, then outputs — not the reference circuit's own pin numbers.
+ * name.
+ *
+ * Pins come straight from `inputPinsOf`/`outputPinsOf` — the same helpers the
+ * engine and the wiring UI use — so the external numbering (inputs first, then
+ * outputs) has one source of truth and cannot drift from the chip map.
  */
 export function ChipShape({
   node,
   title,
-  inputs,
-  outputs,
+  chips,
   highlight,
   dimmed,
   selected,
   onSelect,
   onPinClick,
 }: ChipShapeProps) {
-  const counts: ChipPinCounts = { inputs, outputs }
+  const opts = { chips }
+  const inputPins = inputPinsOf(node, opts)
+  const outputPins = outputPinsOf(node, opts)
+  const counts = { inputs: inputPins.length, outputs: outputPins.length }
   const h = chipHeight(counts)
   const strokeColor = selected || highlight ? '#f59e0b' : '#666'
   const strokeWidth = selected || highlight ? 3.5 : 2
   const id = node.id.toUpperCase()
-
-  const inputPins = Array.from({ length: inputs }, (_, ordinal) => ({
-    ordinal,
-    pin: ordinal,
-    ...pinPoint(node, ordinal, 'in', counts),
-  }))
-
-  /*
-   * Outputs continue the chip's one typed pin list after the inputs. This is
-   * the numbering `outputPinsOf` returns; `chipPins` reports reference-circuit
-   * pins (0, 1, …) and must never be used to wire a chip in a level.
-   */
-  const outputPins = Array.from({ length: outputs }, (_, ordinal) => ({
-    ordinal,
-    pin: inputs + ordinal,
-    ...pinPoint(node, inputs + ordinal, 'out', counts),
-  }))
 
   return (
     <g
@@ -103,20 +92,21 @@ export function ChipShape({
       </text>
 
       {/* Input pins down the left edge, each with its own band. */}
-      {inputPins.map(p => {
-        const band = inputHitBand(p.ordinal, inputs, h)
+      {inputPins.map((pin, ordinal) => {
+        const point = pinPoint(node, pin.pin, 'in', counts)
+        const band = inputHitBand(ordinal, counts.inputs, h)
         return (
           <PinTarget
-            key={`in-${p.ordinal}`}
+            key={`in-${pin.pin}`}
             node={node.id}
-            pin={p.pin}
+            pin={pin.pin}
             role="in"
-            x={p.x}
-            y={p.y}
-            label={`input pin ${id}${p.ordinal}`}
+            x={point.x}
+            y={point.y}
+            label={`input pin ${id}${ordinal}`}
             onPinClick={onPinClick}
             hitArea={{
-              x: p.x - HIT_OUT,
+              x: point.x - HIT_OUT,
               y: node.y + band.top,
               width: HIT_OUT + PIN_R,
               height: band.height,
@@ -126,20 +116,21 @@ export function ChipShape({
       })}
 
       {/* Output pins down the right edge, tiled the same way. */}
-      {outputPins.map(p => {
-        const band = inputHitBand(p.ordinal, outputs, h)
+      {outputPins.map((pin, ordinal) => {
+        const point = pinPoint(node, pin.pin, 'out', counts)
+        const band = inputHitBand(ordinal, counts.outputs, h)
         return (
           <PinTarget
-            key={`out-${p.ordinal}`}
+            key={`out-${pin.pin}`}
             node={node.id}
-            pin={p.pin}
+            pin={pin.pin}
             role="out"
-            x={p.x}
-            y={p.y}
-            label={`output pin ${id}${p.ordinal}`}
+            x={point.x}
+            y={point.y}
+            label={`output pin ${id}${ordinal}`}
             onPinClick={onPinClick}
             hitArea={{
-              x: p.x - PIN_R,
+              x: point.x - PIN_R,
               y: node.y + band.top,
               width: HIT_OUT + PIN_R,
               height: band.height,

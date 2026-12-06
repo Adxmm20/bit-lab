@@ -45,6 +45,24 @@ function chipTitle(levelId: string): string {
 }
 
 /**
+ * A chip map that always resolves the chip being drawn. The level screen
+ * passes the full map; if a Board is rendered without one, the level registry
+ * still gives the chip its real pin list instead of a pinless, collapsed body.
+ */
+function chipContext(chips: ChipMap | undefined, levelId: string): ChipMap {
+  if (chips?.[levelId]) return chips
+  const reference = getLevel(levelId)?.reference
+  return reference ? { ...(chips ?? {}), [levelId]: reference } : (chips ?? {})
+}
+
+/** Pin endpoint for a node, passing chip counts only where the type requires it. */
+function pinAt(node: CircuitNode, pin: number, role: 'in' | 'out', chips?: ChipMap) {
+  return node.kind === 'chip'
+    ? pinPoint(node, pin, role, chipCountsOf(node, chips))
+    : pinPoint(node, pin, role)
+}
+
+/**
  * Build positions for the spec-level inputs and outputs.
  * These are rendered as switches (left side) and bulbs (right side).
  * Pins are spread evenly across the board height so they never overflow,
@@ -197,18 +215,8 @@ export function Board({
           const fromNode = nodeMap.get(wire.from.node)
           const toNode = nodeMap.get(wire.to.node)
           if (!fromNode || !toNode) return null
-          const from = pinPoint(
-            fromNode,
-            wire.from.pin,
-            'out',
-            fromNode.kind === 'chip' ? chipCountsOf(fromNode, chips) : undefined,
-          )
-          const to = pinPoint(
-            toNode,
-            wire.to.pin,
-            'in',
-            toNode.kind === 'chip' ? chipCountsOf(toNode, chips) : undefined,
-          )
+          const from = pinAt(fromNode, wire.from.pin, 'out', chips)
+          const to = pinAt(toNode, wire.to.pin, 'in', chips)
           const inSpotlight = highlight.has(wire.from.node) && highlight.has(wire.to.node)
           return (
             <WirePath
@@ -271,14 +279,13 @@ export function Board({
               )
             }
 
-            const counts = chipCountsOf(node, chips)
+            const context = chipContext(chips, node.levelId)
             return (
               <ChipShape
                 key={node.id}
                 node={node}
                 title={chipTitle(node.levelId)}
-                inputs={counts.inputs}
-                outputs={counts.outputs}
+                chips={context}
                 highlight={highlight.has(node.id)}
                 dimmed={spotlightOn && !highlight.has(node.id)}
                 selected={state.selected === node.id}

@@ -6,6 +6,7 @@ import { Palette } from './Palette'
 import type { BoardState } from '../game/board'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
+import { l8 } from '../game/levels/08-four-bit-adder'
 
 const emptyBoard: BoardState = {
   circuit: { nodes: [], wires: [] },
@@ -40,6 +41,24 @@ describe('Board', () => {
       />,
     )
     expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-lit', 'false')
+  })
+
+  it('renders a chip with its declared pins even without a chip map', () => {
+    const state: BoardState = {
+      circuit: {
+        nodes: [{ id: 'c1', kind: 'chip', levelId: 'full-adder', x: 240, y: 24 }],
+        wires: [],
+      },
+      pendingWire: null,
+      selected: null,
+      history: [],
+    }
+
+    render(<Board state={state} dispatch={vi.fn()} level={l8} highlight={new Set()} />)
+
+    expect(screen.getByLabelText('chip Full Adder')).toBeInTheDocument()
+    expect(screen.getByLabelText('input pin C12')).toBeInTheDocument()
+    expect(screen.getByLabelText('output pin C11')).toBeInTheDocument()
   })
 
   it('dims everything outside the spotlight', () => {

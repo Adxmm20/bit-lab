@@ -1,13 +1,13 @@
 import type React from 'react'
 import type { CircuitNode, Bit, Pin } from '../engine/types'
-import { GATE_W, GATE_H_SINGLE, GATE_H_DOUBLE, NODE_W, NODE_H, pinPoint, inputHitBand } from '../game/board'
+import { GATE_W, GATE_H_SINGLE, GATE_H_DOUBLE, NODE_W, NODE_H, PIN_REACH, pinPoint, inputHitBand } from '../game/board'
 import { gateInputCount } from '../engine/gates'
 
 export const PIN_R = 5
 export const TOUCH_R = 22
 
 /** How far an input pin's hit band reaches out from the gate's left edge. */
-export const HIT_OUT = 22
+export const HIT_OUT = PIN_REACH
 
 const LABEL_OFFSET = 4
 
