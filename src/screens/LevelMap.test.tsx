@@ -13,6 +13,11 @@ const solved: Progress = {
   levels: { 'light-it-up': { stars: 3, bestGates: 0 } },
 }
 
+const adderSolved: Progress = {
+  version: 1,
+  levels: { 'four-bit-adder': { stars: 1, bestGates: 4 } },
+}
+
 describe('LevelMap', () => {
   it('locks a level until the previous one is solved', () => {
     render(<LevelMap progress={emptyProgress} onOpen={noop} />)
@@ -73,7 +78,22 @@ describe('LevelMap', () => {
     render(<LevelMap progress={emptyProgress} onOpen={noop} />)
 
     expect(screen.getByRole('button', { name: /sandbox/i })).toBeDisabled()
-    expect(screen.getByText(/solve the 4-bit adder first/i)).toBeInTheDocument()
+    expect(screen.getByText(/solve the four-bit adder first/i)).toBeInTheDocument()
+  })
+
+  it('opens the sandbox once the four-bit adder is solved', async () => {
+    const user = userEvent.setup()
+    const onOpenSandbox = vi.fn()
+    render(
+      <LevelMap progress={adderSolved} onOpen={noop} onOpenSandbox={onOpenSandbox} />,
+    )
+
+    const tile = screen.getByRole('button', { name: /sandbox/i })
+    expect(tile).toBeEnabled()
+    expect(screen.queryByText(/solve the four-bit adder first/i)).not.toBeInTheDocument()
+
+    await user.click(tile)
+    expect(onOpenSandbox).toHaveBeenCalledTimes(1)
   })
 
   it('goes back to the title', async () => {

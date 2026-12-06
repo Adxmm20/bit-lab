@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { LEVELS, getLevel } from './levels'
-import { isSolved, isUnlocked, nextLevel, nextToPlay } from './navigation'
+import { isSandboxUnlocked, isSolved, isUnlocked, nextLevel, nextToPlay } from './navigation'
 import type { Progress } from './progress'
 
 const emptyProgress: Progress = { version: 1, levels: {} }
@@ -58,5 +58,28 @@ describe('navigation', () => {
     expect(nextToPlay(emptyProgress)).toBe(getLevel('light-it-up'))
     expect(nextToPlay(solvedL1)).toBe(getLevel('the-inverter'))
     expect(nextToPlay(allSolved)).toBeUndefined()
+  })
+
+  it('locks the sandbox until the four-bit adder is solved', () => {
+    expect(isSandboxUnlocked(emptyProgress)).toBe(false)
+    expect(isSandboxUnlocked(solvedL1)).toBe(false)
+  })
+
+  it('opens the sandbox once the four-bit adder is solved', () => {
+    const adderSolved: Progress = {
+      version: 1,
+      levels: { 'four-bit-adder': { stars: 1, bestGates: 4 } },
+    }
+    expect(isSandboxUnlocked(adderSolved)).toBe(true)
+    expect(isSandboxUnlocked(allSolved)).toBe(true)
+  })
+
+  it('does not make the sandbox wait for the bonus level', () => {
+    const adderSolved: Progress = {
+      version: 1,
+      levels: { 'four-bit-adder': { stars: 3, bestGates: 4 } },
+    }
+    expect(isSandboxUnlocked(adderSolved)).toBe(true)
+    expect(isSolved('show-the-answer', adderSolved)).toBe(false)
   })
 })

@@ -29,6 +29,18 @@ export function isUnlocked(level: Level, progress: Progress): boolean {
   return isSolved(LEVELS[index - 1].id, progress)
 }
 
+/** The level whose solve opens the sandbox. */
+export const SANDBOX_UNLOCK = 'four-bit-adder'
+
+/**
+ * The sandbox is the reward for finishing the machine chapter. It does not
+ * wait for the bonus level: the four-bit adder is the last thing a player must
+ * solve before the bench opens.
+ */
+export function isSandboxUnlocked(progress: Progress): boolean {
+  return isSolved(SANDBOX_UNLOCK, progress)
+}
+
 /** The level after this one in play order, or undefined at the end of the ladder. */
 export function nextLevel(id: string): Level | undefined {
   const index = LEVELS.findIndex(level => level.id === id)

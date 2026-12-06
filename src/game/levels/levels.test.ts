@@ -46,3 +46,37 @@ it('level 8 covers all 256 combinations', () => {
 it('levels are numbered 1..n in order', () => {
   LEVELS.forEach((l, i) => expect(l.number).toBe(i + 1));
 });
+it('the bonus level is optional and comes last', () => {
+  const last = LEVELS[LEVELS.length - 1];
+  expect(last.id).toBe('show-the-answer');
+  expect(last.chapter).toBe('bonus');
+});
+it('the bonus level is a 3-bit seven-segment encoder', () => {
+  const l = getLevel('show-the-answer')!;
+  expect(l.spec.inputs).toEqual(['B0', 'B1', 'B2']);
+  expect(l.spec.outputs).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+  expect(l.spec.rows).toHaveLength(8);
+  expect(l.palette).toEqual(['NOT', 'AND', 'OR', 'XOR']);
+  expect(l.par).toBe(30);
+  expect(l.board).toEqual({ w: 1040, h: 560 });
+});
+it('the bonus level shows the standard seven-segment digits 0 to 7', () => {
+  const patterns = [
+    '1111110',
+    '0110000',
+    '1101101',
+    '1111001',
+    '0110011',
+    '1011011',
+    '1011111',
+    '1110000',
+  ];
+  const l = getLevel('show-the-answer')!;
+  const digits = l.spec.rows.map(row => row.in[0] + 2 * row.in[1] + 4 * row.in[2]);
+
+  expect(new Set(digits).size).toBe(8);
+  for (const row of l.spec.rows) {
+    const digit = row.in[0] + 2 * row.in[1] + 4 * row.in[2];
+    expect(row.out.join('')).toBe(patterns[digit]);
+  }
+});
