@@ -45,23 +45,48 @@ function pinPosition(node: Circuit['nodes'][number], pin: number, role: 'in' | '
 }
 
 /**
+ * Extra snap settings. The legacy call shape (`chips` as the fourth argument)
+ * still works; pass this object when you also need `excludeDriven`.
+ */
+export type NearestPinOptions = {
+  chips?: ChipMap
+  /** Skip inputs that already have a driver, so the band only snaps where a wire may land. */
+  excludeDriven?: boolean
+}
+
+function isPinOptions(value: ChipMap | NearestPinOptions): value is NearestPinOptions {
+  return 'excludeDriven' in value || 'chips' in value
+}
+
+/**
  * The closest input pin within `radius` board units, or null.
  *
  * Only pins that `inputPinsOf` reports are considered, so an output pin is
  * never a snap target even when it is the nearest pin on screen. A chip with no
  * chip map has no enumerable pins and is skipped, matching `inputPinsOf`.
+ *
+ * `excludeDriven` skips inputs that already carry a wire, which keeps the snap
+ * band consistent with the grey connectable halos: the wire can only land where
+ * the board says it can.
  */
 export function nearestInputPin(
   circuit: Circuit,
   point: Point,
   radius: number,
-  chips?: ChipMap,
+  options?: ChipMap | NearestPinOptions,
 ): Pin | null {
+  const opts: NearestPinOptions = options && isPinOptions(options) ? options : { chips: options }
+  const chips = opts.chips
+  const driven = opts.excludeDriven
+    ? new Set(circuit.wires.map(wire => `${wire.to.node}:${wire.to.pin}`))
+    : null
+
   let best: Pin | null = null
   let bestDistance = radius
 
   for (const node of circuit.nodes) {
     for (const pin of inputPinsOf(node, { chips })) {
+      if (driven?.has(`${pin.node}:${pin.pin}`)) continue
       const at = pinPosition(node, pin.pin, 'in', chips)
       const distance = Math.hypot(at.x - point.x, at.y - point.y)
       if (distance <= bestDistance) {
@@ -100,6 +125,32 @@ export function intersectsAnyNode(
 }
 
 /**
+ * The last grid-aligned top-left corner a part of `size` can occupy, or null
+ * when the part is larger than the board.
+ */
+function lastGridSlot(level: BoardBounds, size: Size): Point | null {
+  const x = Math.floor((level.board.w - size.w) / GRID) * GRID
+  const y = Math.floor((level.board.h - size.h) / GRID) * GRID
+  return x < 0 || y < 0 ? null : { x, y }
+}
+
+/**
+ * Clamp a wanted top-left corner into the board's last grid column and row.
+ *
+ * A board wall is rarely a multiple of 24 (800 - 100 = 700), but every slot
+ * `nearestFreeSlot` can return is on the grid (696). Comparing a wall-clamped
+ * drop against a grid slot would call an unobstructed drop "blocked", so both
+ * sides must live in grid coordinates.
+ */
+export function clampToBoardGrid(level: BoardBounds, point: Point, size: Size): Point {
+  const last = lastGridSlot(level, size) ?? { x: 0, y: 0 }
+  return {
+    x: Math.min(Math.max(snapToGrid(point.x), 0), last.x),
+    y: Math.min(Math.max(snapToGrid(point.y), 0), last.y),
+  }
+}
+
+/**
  * The closest free, grid-aligned top-left corner for a part of `size`, searching
  * outward from `target`. Returns null when the board has no room at all.
  *
@@ -114,20 +165,18 @@ export function nearestFreeSlot(
   size: Size,
   chips?: ChipMap,
 ): Point | null {
-  const lastX = Math.floor((level.board.w - size.w) / GRID) * GRID
-  const lastY = Math.floor((level.board.h - size.h) / GRID) * GRID
-  if (lastX < 0 || lastY < 0) return null
+  const last = lastGridSlot(level, size)
+  if (!last) return null
 
-  const wantedX = Math.min(Math.max(snapToGrid(target.x), 0), lastX)
-  const wantedY = Math.min(Math.max(snapToGrid(target.y), 0), lastY)
+  const wanted = clampToBoardGrid(level, target, size)
   const boxes = circuit.nodes.map(node => nodeBox(node, chips))
 
   let best: Point | null = null
   let bestDistance = Number.POSITIVE_INFINITY
 
-  for (let y = 0; y <= lastY; y += GRID) {
-    for (let x = 0; x <= lastX; x += GRID) {
-      const distance = (x - wantedX) ** 2 + (y - wantedY) ** 2
+  for (let y = 0; y <= last.y; y += GRID) {
+    for (let x = 0; x <= last.x; x += GRID) {
+      const distance = (x - wanted.x) ** 2 + (y - wanted.y) ** 2
       if (distance >= bestDistance) continue
 
       const candidate = { x, y, w: size.w, h: size.h }

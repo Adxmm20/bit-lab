@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { Board, specNodes } from './Board'
 import type { BoardState } from '../game/board'
 import type { Circuit } from '../engine/types'
@@ -67,5 +68,28 @@ describe('Board wiring affordances', () => {
     render(<Board state={pendingOnA} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
 
     expect(screen.queryByTestId('wire-preview')).not.toBeInTheDocument()
+  })
+
+  it('cancels a pending wire when a part body is clicked', async () => {
+    const dispatch = vi.fn()
+    const user = userEvent.setup()
+    render(<Board state={pendingOnA} dispatch={dispatch} level={l3} highlight={new Set()} />)
+
+    await user.click(screen.getByLabelText('gate AND'))
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'CANCEL_WIRE' })
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'SELECT_NODE', id: 'g1' })
+  })
+
+  it('still selects a part by keyboard while a wire is pending', async () => {
+    const dispatch = vi.fn()
+    const user = userEvent.setup()
+    render(<Board state={pendingOnA} dispatch={dispatch} level={l3} highlight={new Set()} />)
+
+    screen.getByLabelText('gate AND').focus()
+    await user.keyboard('{Enter}')
+
+    expect(dispatch).toHaveBeenCalledWith({ type: 'SELECT_NODE', id: 'g1' })
+    expect(dispatch).not.toHaveBeenCalledWith({ type: 'CANCEL_WIRE' })
   })
 })

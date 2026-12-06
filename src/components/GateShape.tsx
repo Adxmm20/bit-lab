@@ -168,6 +168,8 @@ type GateShapeProps = {
   dimmed?: boolean
   selected?: boolean
   onSelect?: (id: string) => void
+  /** Pointer click on the body; falls back to `onSelect` when absent. */
+  onBodyClick?: () => void
   onPinClick?: PinHandler
   /** Halo state for each pin, read from the board. */
   pinState?: PinStateFn
@@ -185,6 +187,7 @@ export function GateShape({
   dimmed,
   selected,
   onSelect,
+  onBodyClick,
   onPinClick,
   pinState,
   onPinHover,
@@ -216,9 +219,13 @@ export function GateShape({
       className={[dimmed ? 'lab-dim' : '', dragging ? 'lab-part-dragging' : '', invalid ? 'lab-shake' : '']
         .filter(Boolean)
         .join(' ') || undefined}
-      style={{ cursor: dragging ? 'grabbing' : 'pointer', touchAction: onDragStart ? 'none' : undefined }}
+      style={{
+        cursor: dragging ? 'grabbing' : 'pointer',
+        touchAction: onDragStart ? 'none' : undefined,
+        userSelect: 'none',
+      }}
       onPointerDown={onDragStart}
-      onClick={() => onSelect?.(node.id)}
+      onClick={() => (onBodyClick ? onBodyClick() : onSelect?.(node.id))}
       onKeyDown={event => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
