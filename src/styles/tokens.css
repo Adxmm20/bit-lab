@@ -54,3 +54,18 @@
 .wire-pulse {
   animation: lab-wire-pulse 220ms ease-in-out 1;
 }
+
+/*
+ * Hint spotlight. Everything outside the hint fades in place: opacity only,
+ * so no switch, gate or wire ever moves.
+ */
+.lab-dim {
+  opacity: 0.22;
+  transition: opacity 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-dim {
+    transition: none;
+  }
+}

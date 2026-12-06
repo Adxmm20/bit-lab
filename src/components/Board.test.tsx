@@ -5,6 +5,7 @@ import { Board } from './Board'
 import { Palette } from './Palette'
 import type { BoardState } from '../game/board'
 import { l2 } from '../game/levels/02-inverter'
+import { l3 } from '../game/levels/03-only-when-both'
 
 const emptyBoard: BoardState = {
   circuit: { nodes: [], wires: [] },
@@ -39,6 +40,36 @@ describe('Board', () => {
       />,
     )
     expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-lit', 'false')
+  })
+
+  it('dims everything outside the spotlight', () => {
+    const state: BoardState = {
+      circuit: {
+        nodes: [
+          { id: 'g1', kind: 'gate', gate: 'AND', x: 240, y: 120 },
+          { id: 'g2', kind: 'gate', gate: 'NOT', x: 240, y: 240 },
+        ],
+        wires: [],
+      },
+      pendingWire: null,
+      selected: null,
+      history: [],
+    }
+
+    render(
+      <Board
+        state={state}
+        dispatch={vi.fn()}
+        level={l3}
+        highlight={new Set(['in:A', 'g1', 'out:Y'])}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'switch A' })).toHaveAttribute('data-dimmed', 'false')
+    expect(screen.getByRole('button', { name: 'switch B' })).toHaveAttribute('data-dimmed', 'true')
+    expect(screen.getByLabelText('gate AND')).toHaveAttribute('data-dimmed', 'false')
+    expect(screen.getByLabelText('gate NOT')).toHaveAttribute('data-dimmed', 'true')
+    expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-dimmed', 'false')
   })
 })
 
