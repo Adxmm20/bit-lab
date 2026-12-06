@@ -34,6 +34,12 @@
 
   /* Parts sit on the bench: a soft shadow makes them read as objects. */
   --lab-part-shadow: drop-shadow(0 2px 3px rgba(60, 50, 30, 0.18));
+  /* A part being dragged lifts off the bench. */
+  --lab-part-lift: drop-shadow(0 8px 14px rgba(60, 50, 30, 0.28));
+
+  /* Pin halos: grey advertises a valid target, teal marks the wire in hand. */
+  --lab-halo-grey: rgba(168, 160, 140, 0.32);
+  --lab-halo-accent: rgba(15, 118, 110, 0.22);
 
   /* Type */
   --lab-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -76,12 +82,57 @@
 
     /* No shadow in the dark: the lighter outline does that job instead. */
     --lab-part-shadow: none;
+    --lab-part-lift: drop-shadow(0 0 6px rgba(45, 212, 191, 0.4));
+
+    --lab-halo-grey: rgba(157, 180, 203, 0.3);
+    --lab-halo-accent: rgba(45, 212, 191, 0.24);
   }
 }
 
 /* A part on the bench: soft shadow in the light, flat in the dark. */
 .lab-part {
   filter: var(--lab-part-shadow);
+}
+
+/* A part held in the hand lifts off the bench. */
+.lab-part-dragging {
+  cursor: grabbing;
+}
+
+.lab-part-dragging .lab-part {
+  filter: var(--lab-part-lift);
+}
+
+/* A pin halo never intercepts the pointer; the pin's own hit target does. */
+.lab-pin-halo {
+  pointer-events: none;
+}
+
+/*
+ * An invalid drop: the part shakes where the player let go, then settles into
+ * the nearest free slot. The animation only moves; the red border is state.
+ */
+@keyframes lab-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-3px);
+  }
+  40% {
+    transform: translateX(3px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+.lab-shake {
+  animation: lab-shake 300ms ease-in-out 1;
 }
 
 /* A lit bulb keeps the warm halo. */
@@ -144,5 +195,10 @@
 
   .lab-dim {
     transition: none;
+  }
+
+  /* No shake: the red border alone reports the invalid drop. */
+  .lab-shake {
+    animation: none;
   }
 }

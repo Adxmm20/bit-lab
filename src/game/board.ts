@@ -205,7 +205,7 @@ export function nodeBox(node: CircuitNode, chips?: ChipMap): NodeBox {
  * paints (and hit-tests) on top of the other's pin. Vertically the bands stay
  * within the body, so the smaller PLACE_GAP is enough.
  */
-function boxesClear(a: NodeBox, b: NodeBox): boolean {
+export function boxesClear(a: NodeBox, b: NodeBox): boolean {
   return (
     a.x + a.w + PIN_CLEARANCE <= b.x ||
     b.x + b.w + PIN_CLEARANCE <= a.x ||

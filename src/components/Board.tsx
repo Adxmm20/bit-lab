@@ -1,14 +1,18 @@
+import { useEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, NODE_H, chipCountsOf, pinPoint, wireError } from '../game/board'
+import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, snapToGrid, wireError } from '../game/board'
+import { nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
+import type { Point } from '../game/geometry'
 import { gateInputCount } from '../engine/gates'
-import type { Bit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
+import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import { getLevel } from '../game/levels'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
-import type { IOLabelSide } from './GateShape'
+import type { IOLabelSide, PinState } from './GateShape'
 import { ChipShape } from './ChipShape'
 import { WirePath } from './WirePath'
+import { useViewport } from '../hooks/useViewport'
 
 const PADDING = 40
 
@@ -20,6 +24,16 @@ const LABEL_ROOM = 20
 /** Room kept to the right of a bulb column whose names sit beside it. */
 const LABEL_GUTTER = 56
 
+/** How far the pointer may travel before a press becomes a drag, not a click. */
+const DRAG_THRESHOLD = 4
+/** How close the pointer must be to an input pin for the wire to snap to it. */
+const SNAP_RADIUS = 30
+/** How long an invalid drop shakes (and the red border stays) before settling. */
+const SHAKE_MS = 300
+
+/** Direct manipulation is for fine pointers only; a phone keeps tap-to-wire. */
+const FINE_POINTER_QUERY = '(pointer: fine)'
+
 /**
  * `wireError` speaks in engine terms ("Unknown source node."). Players only
  * ever see switches, bulbs, gates and wires, so translate at the UI boundary.
@@ -29,6 +43,53 @@ function playerWireMessage(error: string): string {
     return 'That wire has nothing on one end.'
   }
   return error
+}
+
+function readFinePointer(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia(FINE_POINTER_QUERY).matches
+}
+
+/**
+ * Whether the primary pointer is precise (a mouse or trackpad). The rubber band
+ * is desktop-only; a coarse pointer keeps the two-tap wiring it already had.
+ * Without `matchMedia` (jsdom) this is false, so nothing pointer-only renders.
+ */
+function useFinePointer(): boolean {
+  const [fine, setFine] = useState(readFinePointer)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(FINE_POINTER_QUERY)
+    const update = () => setFine(query.matches)
+    query.addEventListener('change', update)
+    update()
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  return fine
+}
+
+/**
+ * Map client coordinates into the board's SVG space. Returns null when the SVG
+ * has no screen matrix (it is not laid out, or jsdom has no SVG geometry), so a
+ * stray event can never produce a bogus coordinate.
+ */
+function svgPoint(svg: SVGSVGElement | null, clientX: number, clientY: number): Point | null {
+  if (!svg || typeof svg.getScreenCTM !== 'function') return null
+  try {
+    return toSvgPoint(svg, clientX, clientY)
+  } catch {
+    return null
+  }
+}
+
+/** Keep a part's top-left on the board while it is being dragged. */
+function clampToBoard(point: Point, size: { w: number; h: number }, board: { w: number; h: number }): Point {
+  return {
+    x: Math.min(Math.max(point.x, 0), Math.max(0, board.w - size.w)),
+    y: Math.min(Math.max(point.y, 0), Math.max(0, board.h - size.h)),
+  }
 }
 
 type BoardProps = {
@@ -144,6 +205,18 @@ export function specNodes(level: Level): CircuitNode[] {
   ]
 }
 
+/** A press that is still a click: origin, grab offset and whether it has moved. */
+type Drag = {
+  id: string
+  pointerId: number
+  /** The node's stored top-left when the press began. */
+  origin: Point
+  /** Pointer position in board space relative to the node's top-left. */
+  grab: Point | null
+  startClient: Point
+  moved: boolean
+}
+
 export function Board({
   state,
   dispatch,
@@ -166,11 +239,36 @@ export function Board({
   const sh = level.board.h + 2 * PADDING
   const spotlightOn = highlight.size > 0
 
+  const viewport = useViewport()
+  const finePointer = useFinePointer()
+  const directManipulation = finePointer && viewport !== 'phone'
+
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const [hoverPin, setHoverPin] = useState<Pin | null>(null)
+  const [cursor, setCursor] = useState<Point | null>(null)
+  const [snapPin, setSnapPin] = useState<Pin | null>(null)
+
+  const dragRef = useRef<Drag | null>(null)
+  const [liveDrag, setLiveDrag] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [invalidId, setInvalidId] = useState<string | null>(null)
+  const [settle, setSettle] = useState<{ id: string; x: number; y: number } | null>(null)
+  const invalidTimer = useRef<number | null>(null)
+  const suppressClick = useRef(false)
+
   /* Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
   for (const n of state.circuit.nodes) {
     nodeMap.set(n.id, n)
   }
+
+  /** Inputs that already have a driver cannot take another wire. */
+  const drivenInputs = new Set(state.circuit.wires.map(wire => `${wire.to.node}:${wire.to.pin}`))
+
+  useEffect(() => {
+    return () => {
+      if (invalidTimer.current !== null) window.clearTimeout(invalidTimer.current)
+    }
+  }, [])
 
   /**
    * Click-to-wire: an output pin starts a wire, a second pin finishes it.
@@ -184,6 +282,11 @@ export function Board({
     if (!pending) {
       if (role === 'out') {
         dispatch({ type: 'BEGIN_WIRE', pin })
+        if (directManipulation) {
+          const at = pointOfPin(pin, 'out')
+          if (at) setCursor(at)
+          setSnapPin(null)
+        }
       } else {
         onWireRejected?.('Start a wire from an output pin, then click where it should go.')
       }
@@ -192,23 +295,209 @@ export function Board({
 
     if (pending.node === pin.node && pending.pin === pin.pin) {
       dispatch({ type: 'CANCEL_WIRE' })
+      clearPointer()
       return
     }
 
     const error = wireError(state, pin, chips)
     if (error) onWireRejected?.(playerWireMessage(error))
+    else clearPointer()
     dispatch({ type: 'COMPLETE_WIRE', pin })
   }
 
   function selectNode(node: CircuitNode) {
+    /* The click that follows a drag is not a selection. */
+    if (suppressClick.current) return
     dispatch({ type: 'SELECT_NODE', id: node.id })
   }
+
+  function pointOfPin(pin: Pin, role: 'in' | 'out'): Point | null {
+    const node = nodeMap.get(pin.node)
+    return node ? pinAt(node, pin.pin, role, chips) : null
+  }
+
+  /** Drop the pointer trail: no cursor, no snap, no preview. */
+  function clearPointer() {
+    setCursor(null)
+    setSnapPin(null)
+  }
+
+  /** Halo state for one pin: the grey target halo and the pending-source halo. */
+  function pinStateOf(pin: Pin, role: 'in' | 'out'): PinState {
+    const pending = state.pendingWire
+    const pendingHere = !!pending && pending.node === pin.node && pending.pin === pin.pin
+    const hovered =
+      directManipulation &&
+      !pending &&
+      role === 'out' &&
+      hoverPin !== null &&
+      hoverPin.node === pin.node &&
+      hoverPin.pin === pin.pin
+    const connectable =
+      !!pending && role === 'in' && !drivenInputs.has(`${pin.node}:${pin.pin}`)
+    return { connectable, pending: pendingHere, hovered }
+  }
+
+  function handlePinHover(pin: Pin | null, role: 'in' | 'out') {
+    if (!directManipulation) return
+    if (!pin || role !== 'out' || state.pendingWire) {
+      setHoverPin(null)
+      return
+    }
+    setHoverPin(pin)
+  }
+
+  function handlePointerMove(event: React.PointerEvent<SVGSVGElement>) {
+    if (!directManipulation) return
+    const point = svgPoint(svgRef.current, event.clientX, event.clientY)
+    if (!point) return
+    setCursor(point)
+    setSnapPin(state.pendingWire ? nearestInputPin(state.circuit, point, SNAP_RADIUS, chips) : null)
+  }
+
+  function handlePointerLeave() {
+    setCursor(null)
+    setSnapPin(null)
+  }
+
+  function flashInvalid(id: string) {
+    setInvalidId(id)
+    if (invalidTimer.current !== null) window.clearTimeout(invalidTimer.current)
+    invalidTimer.current = window.setTimeout(() => {
+      invalidTimer.current = null
+      setInvalidId(null)
+    }, SHAKE_MS)
+  }
+
+  /**
+   * A press on a part's body starts a drag. Pins stop the event, so wiring a
+   * pin never moves the part, and an armed palette part owns the board tap.
+   */
+  function startDrag(node: CircuitNode, event: React.PointerEvent<SVGGElement>) {
+    if (onPlaceAt) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+
+    const point = svgPoint(svgRef.current, event.clientX, event.clientY)
+    /* Re-grabbing the settling part cancels its pending jump; others may settle. */
+    if (settle?.id === node.id) setSettle(null)
+    dragRef.current = {
+      id: node.id,
+      pointerId: event.pointerId,
+      origin: { x: node.x, y: node.y },
+      grab: point ? { x: point.x - node.x, y: point.y - node.y } : null,
+      startClient: { x: event.clientX, y: event.clientY },
+      moved: false,
+    }
+    setLiveDrag(null)
+  }
+
+  /*
+   * Drag tracking lives on the window, not the SVG, so a part keeps following
+   * the pointer when the hand leaves the board. Nothing is dispatched here:
+   * only the final drop commits.
+   */
+  useEffect(() => {
+    function onPointerMove(event: PointerEvent) {
+      const drag = dragRef.current
+      if (!drag || event.pointerId !== drag.pointerId) return
+
+      if (!drag.moved) {
+        const travel = Math.hypot(
+          event.clientX - drag.startClient.x,
+          event.clientY - drag.startClient.y,
+        )
+        if (travel <= DRAG_THRESHOLD) return
+        drag.moved = true
+      }
+
+      const point = svgPoint(svgRef.current, event.clientX, event.clientY)
+      if (!point) return
+      if (!drag.grab) drag.grab = { x: point.x - drag.origin.x, y: point.y - drag.origin.y }
+      setLiveDrag({ id: drag.id, x: point.x - drag.grab.x, y: point.y - drag.grab.y })
+    }
+
+    function onPointerUp(event: PointerEvent) {
+      const drag = dragRef.current
+      if (!drag || event.pointerId !== drag.pointerId) return
+      dragRef.current = null
+
+      /* Under the threshold this was a click; the click handler selects. */
+      if (!drag.moved) return
+
+      suppressClick.current = true
+      window.setTimeout(() => {
+        suppressClick.current = false
+      }, 0)
+
+      const node = state.circuit.nodes.find(n => n.id === drag.id)
+      const point = svgPoint(svgRef.current, event.clientX, event.clientY)
+      if (!node || !point || !drag.grab) {
+        setLiveDrag(null)
+        return
+      }
+
+      const footprint = nodeBox(node, chips)
+      const size = { w: footprint.w, h: footprint.h }
+      const target = { x: point.x - drag.grab.x, y: point.y - drag.grab.y }
+      const others: Circuit = {
+        nodes: state.circuit.nodes.filter(n => n.id !== node.id),
+        wires: state.circuit.wires,
+      }
+      const slot = nearestFreeSlot(level, others, target, size, chips)
+      const wanted = clampToBoard(
+        { x: snapToGrid(target.x), y: snapToGrid(target.y) },
+        size,
+        level.board,
+      )
+
+      if (!slot) {
+        /* Nowhere to go: return to the origin and shake there. */
+        setLiveDrag(null)
+        flashInvalid(node.id)
+        return
+      }
+
+      if (slot.x === wanted.x && slot.y === wanted.y) {
+        setLiveDrag(null)
+        /* Dropped exactly where it already was: nothing to commit. */
+        if (slot.x === node.x && slot.y === node.y) return
+        dispatch({ type: 'MOVE_NODE', id: node.id, x: slot.x, y: slot.y })
+        return
+      }
+
+      /* The drop was blocked: shake at the drop point, then settle nearby. */
+      setLiveDrag({ id: node.id, x: wanted.x, y: wanted.y })
+      flashInvalid(node.id)
+      setSettle({ id: node.id, x: slot.x, y: slot.y })
+    }
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerUp)
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerUp)
+    }
+  }, [state, dispatch, chips, level])
+
+  /* After the shake, the part settles into the free slot the drop found. */
+  useEffect(() => {
+    if (!settle) return
+    const timer = window.setTimeout(() => {
+      dispatch({ type: 'MOVE_NODE', id: settle.id, x: settle.x, y: settle.y })
+      setLiveDrag(null)
+      setSettle(null)
+    }, SHAKE_MS)
+    return () => window.clearTimeout(timer)
+  }, [settle, dispatch])
 
   function handleBoardKey(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
       if (state.pendingWire) {
         event.preventDefault()
         dispatch({ type: 'CANCEL_WIRE' })
+        clearPointer()
       }
       return
     }
@@ -228,24 +517,30 @@ export function Board({
     }
   }
 
-  /** Tap on empty bench while a part is armed: place it where the player tapped. */
+  /**
+   * A tap on empty bench either cancels the wire in hand or, while a part is
+   * armed, places it where the player tapped.
+   */
   function handleBoardClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!onPlaceAt) return
     const target = event.target as Element
     const onBench =
       target.tagName.toLowerCase() === 'svg' || target.getAttribute('data-board-bg') === 'true'
     if (!onBench) return
 
-    const svg = event.currentTarget.querySelector('svg')
-    if (!svg) return
-    const rect = svg.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return
+    if (state.pendingWire) {
+      dispatch({ type: 'CANCEL_WIRE' })
+      clearPointer()
+      return
+    }
 
-    onPlaceAt({
-      x: -PADDING + ((event.clientX - rect.left) / rect.width) * sw,
-      y: -PADDING + ((event.clientY - rect.top) / rect.height) * sh,
-    })
+    if (!onPlaceAt) return
+    const point = svgPoint(svgRef.current, event.clientX, event.clientY)
+    if (!point) return
+    onPlaceAt(point)
   }
+
+  const pendingPoint = state.pendingWire ? pointOfPin(state.pendingWire, 'out') : null
+  const previewEnd = snapPin ? pointOfPin(snapPin, 'in') : cursor
 
   return (
     <div
@@ -263,10 +558,13 @@ export function Board({
       }}
     >
       <svg
+        ref={svgRef}
         viewBox={`${sx} ${sy} ${sw} ${sh}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
         aria-label="circuit board"
+        onPointerMove={directManipulation ? handlePointerMove : undefined}
+        onPointerLeave={directManipulation ? handlePointerLeave : undefined}
       >
         <defs>
           <pattern
@@ -307,6 +605,11 @@ export function Board({
           )
         })}
 
+        {/* The wire in hand: follows the pointer, snaps to an input pin. */}
+        {directManipulation && pendingPoint && previewEnd ? (
+          <WirePath from={pendingPoint} to={previewEnd} preview />
+        ) : null}
+
         {/* Spec inputs → switches */}
         {inputs.map(inp => (
           <SwitchNode
@@ -322,6 +625,8 @@ export function Board({
             value={values?.[inp.label]}
             onToggle={onToggleInput ? () => onToggleInput(inp.label) : undefined}
             onPinClick={handlePin}
+            pinState={pinStateOf}
+            onPinHover={directManipulation ? handlePinHover : undefined}
           />
         ))}
 
@@ -339,6 +644,8 @@ export function Board({
             dimmed={spotlightOn && !highlight.has(out.id)}
             lit={values?.[out.label] === 1}
             onPinClick={handlePin}
+            pinState={pinStateOf}
+            onPinHover={directManipulation ? handlePinHover : undefined}
           />
         ))}
 
@@ -346,25 +653,41 @@ export function Board({
         {state.circuit.nodes
           .filter(n => n.kind === 'gate' || n.kind === 'chip')
           .map(node => {
+            const dragging = liveDrag?.id === node.id
+            const invalid = invalidId === node.id
+
             if (node.kind === 'gate') {
+              const display =
+                liveDrag && liveDrag.id === node.id
+                  ? { ...node, x: liveDrag.x, y: liveDrag.y }
+                  : node
               return (
                 <GateShape
                   key={node.id}
-                  node={node}
+                  node={display}
                   highlight={highlight.has(node.id)}
                   dimmed={spotlightOn && !highlight.has(node.id)}
                   selected={state.selected === node.id}
                   onSelect={() => selectNode(node)}
                   onPinClick={handlePin}
+                  pinState={pinStateOf}
+                  onPinHover={directManipulation ? handlePinHover : undefined}
+                  dragging={dragging}
+                  invalid={invalid}
+                  onDragStart={event => startDrag(node, event)}
                 />
               )
             }
 
             const context = chipContext(chips, node.levelId)
+            const display =
+              liveDrag && liveDrag.id === node.id
+                ? { ...node, x: liveDrag.x, y: liveDrag.y }
+                : node
             return (
               <ChipShape
                 key={node.id}
-                node={node}
+                node={display}
                 title={chipTitle(node.levelId)}
                 chips={context}
                 highlight={highlight.has(node.id)}
@@ -372,6 +695,11 @@ export function Board({
                 selected={state.selected === node.id}
                 onSelect={() => selectNode(node)}
                 onPinClick={handlePin}
+                pinState={pinStateOf}
+                onPinHover={directManipulation ? handlePinHover : undefined}
+                dragging={dragging}
+                invalid={invalid}
+                onDragStart={event => startDrag(node, event)}
               />
             )
           })}
