@@ -1,5 +1,6 @@
 import type { Circuit, CircuitNode, NodeId, Pin, Bit, Wire } from '../engine/types'
 import { inputPinsOf, outputPinsOf, pinKey } from '../engine/graph'
+import { gateInputCount } from '../engine/gates'
 
 export type BoardState = {
   circuit: Circuit
@@ -24,6 +25,46 @@ const MAX_HISTORY = 50
 /** Snap to nearest 24px grid, clamping negative values to 0 or above. */
 export function snapToGrid(v: number): number {
   return Math.max(0, Math.round(v / 24) * 24)
+}
+
+/* ---------- SVG coordinate helpers ---------- */
+
+export const GATE_W = 100
+export const GATE_H_SINGLE = 48
+export const GATE_H_DOUBLE = 64
+export const NODE_W = 48
+export const NODE_H = 24
+
+/**
+ * Return the SVG position (relative to the viewBox) of a specific pin on a node.
+ * - Gate input pins are on the left edge, spaced evenly.
+ * - Gate output pins (pin 0) are on the centre of the right edge.
+ * - Input nodes have their output pin (pin 0) at centre-right.
+ * - Output nodes have their input pin (pin 0) at centre-left.
+ */
+export function pinPoint(node: CircuitNode, pin: number, role: 'in' | 'out'): { x: number; y: number } {
+  if (node.kind === 'input') {
+    return { x: node.x + NODE_W, y: node.y + NODE_H / 2 }
+  }
+  if (node.kind === 'output') {
+    return { x: node.x, y: node.y + NODE_H / 2 }
+  }
+  if (node.kind === 'gate') {
+    const inputCount = gateInputCount(node.gate)
+    const h = inputCount === 1 ? GATE_H_SINGLE : GATE_H_DOUBLE
+    if (role === 'in') {
+      const spacing = h / (inputCount + 1)
+      return { x: node.x, y: node.y + spacing * (pin + 1) }
+    }
+    return { x: node.x + GATE_W, y: node.y + h / 2 }
+  }
+  // chip – treated like a 2-input gate until Task 14
+  const chipH = GATE_H_DOUBLE
+  if (role === 'in') {
+    const spacing = chipH / 3
+    return { x: node.x, y: node.y + spacing * (pin + 1) }
+  }
+  return { x: node.x + GATE_W, y: node.y + chipH / 2 }
 }
 
 function pushHistory(circuit: Circuit, history: Circuit[]): Circuit[] {
