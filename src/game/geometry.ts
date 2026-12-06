@@ -1,3 +1,5 @@
+// Sanctioned DOM adapter for the game layer: this is the one place that maps
+// client pointer coordinates through an SVG's screen matrix.
 import type { Circuit, ChipMap, Pin } from '../engine/types'
 import { inputPinsOf } from '../engine/graph'
 import { boxesClear, chipCountsOf, nodeBox, pinPoint, snapToGrid } from './board'

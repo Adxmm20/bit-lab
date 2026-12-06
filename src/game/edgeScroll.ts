@@ -1,3 +1,5 @@
+// Sanctioned DOM adapter for the game layer: only the scroll-container lookup
+// in this file touches the document; the velocity maths stays pure.
 /**
  * Edge scrolling: hold a dragged part near the edge of the board's viewport and
  * the board scrolls underneath it.

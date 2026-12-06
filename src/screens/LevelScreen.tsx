@@ -18,7 +18,6 @@ import { failingOutputs, spotlight } from '../engine/cone'
 import { evaluateCircuit } from '../engine/evaluate'
 import { resultFor } from '../game/scoring'
 import type { LevelResult } from '../game/scoring'
-import { loadProgress, mergeResult, saveProgress } from '../game/progress'
 import { nextLevel } from '../game/navigation'
 import { Board, gateHeight, specNodes } from '../components/Board'
 import { Bin } from '../components/Bin'
@@ -41,10 +40,6 @@ type LevelScreenProps = {
   onBack?: () => void
   /** A solved run, so the shell can merge it into saved progress. */
   onSolved?: (result: LevelResult) => void
-  /** Injected so tests and the app can share the same progress file safely. */
-  storage?: Storage
-  /** Whether a hint was already used; Reset starts a fresh, hint-free attempt. */
-  hintUsed?: boolean
 }
 
 /** A palette part waiting for the player's next board tap. */
@@ -147,19 +142,21 @@ export function LevelScreen({
   onNext,
   onBack,
   onSolved,
-  storage,
-  hintUsed: hintUsedInitially = false,
 }: LevelScreenProps) {
   const viewport = useViewport()
   const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(() => zeroInputs(level))
   const [wireMessage, setWireMessage] = useState<string | null>(null)
   const [pulse, setPulse] = useState(false)
-  /* The circuit this result describes, so an edited board cannot show it. */
+  /*
+   * The result of the solve the player earned. It describes that circuit, but
+   * the panel stays available while the player keeps editing: only Close or Esc
+   * dismisses it.
+   */
   const [solved, setSolved] = useState<{ circuit: Circuit; result: LevelResult } | null>(null)
   const [hintTier, setHintTier] = useState<HintTier>(0)
   const [hintOpen, setHintOpen] = useState(false)
-  const [hintUsed, setHintUsed] = useState(hintUsedInitially)
+  const [hintUsed, setHintUsed] = useState(false)
   const [failingBulbs, setFailingBulbs] = useState<string[]>([])
   const [highlight, setHighlight] = useState<Set<NodeId> | null>(null)
   const [armed, setArmed] = useState<Armed | null>(null)
@@ -181,8 +178,21 @@ export function LevelScreen({
   const resolved = useMemo(() => outputsDriven(state.circuit, level), [state.circuit, level])
   const allDriven =
     level.spec.outputs.length > 0 && level.spec.outputs.every(label => resolved[label])
-  /* A solve only ever describes the exact circuit it was computed from. */
-  const solvedResult = solved && solved.circuit === state.circuit ? solved.result : null
+  /*
+   * A looping circuit produces no output values at all. Until the loop is
+   * broken no output column can be judged and the ticker must stay at zero, so
+   * the loop alert is the only thing the player reads about the board.
+   */
+  const cycle = result.error !== null
+  const tableResolved = useMemo(
+    () =>
+      cycle
+        ? Object.fromEntries(level.spec.outputs.map(label => [label, false]))
+        : resolved,
+    [cycle, level.spec.outputs, resolved],
+  )
+  /* The solved panel belongs to the player until they close it themselves. */
+  const solvedResult = solved?.result ?? null
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
   const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
@@ -237,7 +247,6 @@ export function LevelScreen({
     setHintOpen(false)
 
     const levelResult = resultFor(level, state.circuit, result, hintUsed)
-    if (storage) saveProgress(storage, mergeResult(loadProgress(storage), levelResult))
     onSolved?.(levelResult)
 
     /* One short pulse along the wires, then the concept card. */
@@ -248,7 +257,7 @@ export function LevelScreen({
       setPulse(false)
       setSolved({ circuit: state.circuit, result: levelResult })
     }, SOLVE_PULSE_MS)
-  }, [allDriven, result, level, state.circuit, hintUsed, storage, onSolved])
+  }, [allDriven, result, level, state.circuit, hintUsed, onSolved])
 
   /* Keep the rejection note visible long enough to read, then get out of the way. */
   useEffect(() => {
@@ -463,9 +472,19 @@ export function LevelScreen({
    * table has no ticks and the count stays at zero. Once the board is complete,
    * `row.pass` is exactly the set of ✓ rows.
    */
-  const passed = allDriven ? result.rows.filter(row => row.pass).length : 0
+  const passed = cycle ? 0 : allDriven ? result.rows.filter(row => row.pass).length : 0
   const total = result.rows.length
   const next = nextLevel(level.id)
+  /* Gates and chips are different parts, so the solved panel counts them apart. */
+  const solvedCircuit = solved?.circuit ?? state.circuit
+  const gateParts = solvedCircuit.nodes.filter(node => node.kind === 'gate').length
+  const chipParts = solvedCircuit.nodes.filter(node => node.kind === 'chip').length
+  const partsLabel = [
+    gateParts > 0 ? `${gateParts} ${gateParts === 1 ? 'gate' : 'gates'}` : null,
+    chipParts > 0 ? `${chipParts} ${chipParts === 1 ? 'chip' : 'chips'}` : null,
+  ]
+    .filter(Boolean)
+    .join(', ') || '0 gates'
   const chipOptions: ChipOption[] = (level.chips ?? []).map(levelId => ({
     levelId,
     title: getLevel(levelId)?.title ?? levelId,
@@ -525,6 +544,7 @@ export function LevelScreen({
           highlight={highlight ?? NO_HIGHLIGHT}
           chips={CHIPS}
           values={live}
+          floating={preview.floating}
           onToggleInput={toggleInput}
           onWireRejected={setWireMessage}
           pulse={pulse}
@@ -597,7 +617,7 @@ export function LevelScreen({
         </div>
 
         <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
-          {`${solvedResult.gates} ${solvedResult.gates === 1 ? 'gate' : 'gates'} · par ${level.par}`}
+          {`${partsLabel} · par ${level.par}`}
         </p>
 
         <ConceptCard name={level.concept.name} body={level.concept.body} />
@@ -636,7 +656,7 @@ export function LevelScreen({
           rows={result.rows}
           outputs={level.spec.outputs}
           inputs={level.spec.inputs}
-          resolved={resolved}
+          resolved={tableResolved}
         />
       </section>
     ) : null

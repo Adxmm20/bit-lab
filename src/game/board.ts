@@ -1,4 +1,4 @@
-import type { Circuit, CircuitNode, NodeId, Pin, Bit, Wire, ChipMap } from '../engine/types'
+import type { Circuit, CircuitNode, NodeId, Pin, Wire, ChipMap } from '../engine/types'
 import { circuitInputs, circuitOutputs, inputPinsOf, outputPinsOf, pinKey } from '../engine/graph'
 import { gateInputCount } from '../engine/gates'
 import type { Level } from './levels/types'
@@ -19,7 +19,6 @@ export type BoardAction =
   | { type: 'BEGIN_WIRE'; pin: Pin }
   | { type: 'COMPLETE_WIRE'; pin: Pin }
   | { type: 'CANCEL_WIRE' }
-  | { type: 'SET_INPUT'; label: string; value: Bit }
   | { type: 'UNDO' }
   | { type: 'RESET'; circuit: Circuit }
 
@@ -427,13 +426,6 @@ function reduce(state: BoardState, action: BoardAction, chips?: ChipMap): BoardS
       return {
         ...state,
         pendingWire: null,
-      }
-    }
-
-    case 'SET_INPUT': {
-      return {
-        ...state,
-        history: pushHistory(state.circuit, state.history),
       }
     }
 

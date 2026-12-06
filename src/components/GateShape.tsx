@@ -60,6 +60,8 @@ type PinTargetProps = {
   pinState?: PinStateFn
   /** Hover reporting; omitted on touch, where nothing hovers. */
   onHover?: PinHoverHandler
+  /** No wire reaches this input pin: draw it hollow and announce it as floating. */
+  hollow?: boolean
 }
 
 export function PinTarget({
@@ -73,6 +75,7 @@ export function PinTarget({
   hitArea,
   pinState,
   onHover,
+  hollow,
 }: PinTargetProps) {
   const activate = () => onPinClick?.({ node, pin }, role)
   const stopAndActivate = (event: React.MouseEvent) => {
@@ -151,7 +154,10 @@ export function PinTarget({
         cx={x}
         cy={y}
         r={PIN_R}
-        fill={lit ? 'var(--lab-accent)' : 'var(--lab-ink-dim)'}
+        fill={hollow ? 'var(--lab-board)' : lit ? 'var(--lab-accent)' : 'var(--lab-ink-dim)'}
+        stroke={hollow ? 'var(--lab-ink-dim)' : undefined}
+        strokeWidth={hollow ? 1.5 : undefined}
+        data-hollow={hollow ? 'true' : 'false'}
         style={{ cursor: 'pointer' }}
         data-testid={`pin-dot-${node}-${role}-${pin}`}
         onPointerDown={stopPointer}
@@ -174,6 +180,8 @@ type GateShapeProps = {
   /** Halo state for each pin, read from the board. */
   pinState?: PinStateFn
   onPinHover?: PinHoverHandler
+  /** Input pins with no wire, keyed `${nodeId}:${pin}`. */
+  floating?: ReadonlySet<string>
   /** The player is holding this part. */
   dragging?: boolean
   /** The last drop was invalid: red border and a brief shake. */
@@ -193,6 +201,7 @@ export function GateShape({
   onPinClick,
   pinState,
   onPinHover,
+  floating,
   dragging,
   invalid,
   binTarget,
@@ -215,9 +224,6 @@ export function GateShape({
 
   return (
     <g
-      role="button"
-      aria-label={`gate ${node.gate}`}
-      tabIndex={0}
       data-dimmed={dimmed ? 'true' : 'false'}
       className={[
         dimmed ? 'lab-dim' : '',
@@ -234,13 +240,6 @@ export function GateShape({
       }}
       onPointerDown={onDragStart}
       onClick={() => (onBodyClick ? onBodyClick() : onSelect?.(node.id))}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          event.stopPropagation()
-          onSelect?.(node.id)
-        }
-      }}
     >
       {/* Gate body: a white part with a soft shadow. */}
       <rect
@@ -254,6 +253,17 @@ export function GateShape({
         stroke={strokeColor}
         strokeWidth={strokeWidth}
         className="lab-part"
+        role="button"
+        tabIndex={0}
+        aria-label={`gate ${node.gate}`}
+        data-dimmed={dimmed ? 'true' : 'false'}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            event.stopPropagation()
+            onSelect?.(node.id)
+          }
+        }}
       />
       {/* Label */}
       <text
@@ -265,6 +275,7 @@ export function GateShape({
         fontSize={14}
         fontFamily="monospace"
         fontWeight={700}
+        style={{ pointerEvents: 'none' }}
       >
         {node.gate}
       </text>
@@ -284,6 +295,7 @@ export function GateShape({
             onPinClick={onPinClick}
             pinState={pinState}
             onHover={onPinHover}
+            hollow={floating?.has(`${node.id}:${p.pin}`)}
             hitArea={{
               x: p.x - HIT_OUT,
               y: node.y + band.top,
@@ -361,21 +373,10 @@ export function SwitchNode({
 
   return (
     <g
-      role="button"
-      aria-label={`switch ${label}`}
-      aria-pressed={on}
-      tabIndex={0}
       data-dimmed={dimmed ? 'true' : 'false'}
       className={dimmed ? 'lab-dim' : undefined}
       style={{ cursor: 'pointer' }}
       onClick={onToggle}
-      onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          event.stopPropagation()
-          onToggle?.()
-        }
-      }}
     >
       {/* A 44px touch target behind the visible body. */}
       <rect
@@ -397,6 +398,18 @@ export function SwitchNode({
         stroke={strokeColor}
         strokeWidth={highlight ? 2.5 : 1}
         className={on ? 'lab-part lab-switch-on' : 'lab-part'}
+        role="button"
+        tabIndex={0}
+        aria-label={`switch ${label}`}
+        aria-pressed={on}
+        data-dimmed={dimmed ? 'true' : 'false'}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            event.stopPropagation()
+            onToggle?.()
+          }
+        }}
       />
       {/* Current bit, inside the switch, so it never relies on colour alone. */}
       <text
@@ -464,6 +477,8 @@ type BulbNodeProps = {
   onPinClick?: PinHandler
   pinState?: PinStateFn
   onPinHover?: PinHoverHandler
+  /** The bulb's input pin has no wire yet. */
+  floating?: boolean
 }
 
 /**
@@ -483,6 +498,7 @@ export function BulbNode({
   onPinClick,
   pinState,
   onPinHover,
+  floating,
 }: BulbNodeProps) {
   const strokeColor = highlight ? 'var(--lab-accent)' : 'var(--lab-line-strong)'
   const inputPt = pinPoint({ id, kind: 'output', label, x, y }, 0, 'in')
@@ -513,6 +529,7 @@ export function BulbNode({
         onPinClick={onPinClick}
         pinState={pinState}
         onHover={onPinHover}
+        hollow={floating}
       />
       {/* Bulb circle. Furniture only: taps belong to the pin underneath. */}
       <circle

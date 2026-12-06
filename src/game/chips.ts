@@ -1,4 +1,5 @@
 import type { Circuit, Pin } from '../engine/types'
+import { circuitInputs, circuitOutputs } from '../engine/graph'
 import { getLevel } from './levels'
 
 export type ChipPinLayout = { inputs: Pin[]; outputs: Pin[] }
@@ -32,6 +33,21 @@ export function chipPins(levelId: string): ChipPinLayout {
   return {
     inputs: level.spec.inputs.map(label => pinFor(level.reference, 'input', label, levelId)),
     outputs: level.spec.outputs.map(label => pinFor(level.reference, 'output', label, levelId)),
+  }
+}
+
+/**
+ * The player-facing names of a chip's pins, in the same order as the typed pin
+ * list `inputPinsOf`/`outputPinsOf` report. A chip made from the full adder has
+ * inputs A, B, Cin (pins 0-2) and outputs S, Cout (pins 3-4).
+ *
+ * The names come from the reference circuit itself, so a chip can never show a
+ * stale label from a different level or a hard-coded list.
+ */
+export function chipPinNames(circuit: Circuit): { inputs: string[]; outputs: string[] } {
+  return {
+    inputs: circuitInputs(circuit).map(node => node.label),
+    outputs: circuitOutputs(circuit).map(node => node.label),
   }
 }
 

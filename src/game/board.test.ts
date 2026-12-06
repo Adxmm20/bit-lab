@@ -312,24 +312,6 @@ describe('wiring rules', () => {
   })
 })
 
-/* ---------- SET_INPUT ---------- */
-
-describe('SET_INPUT', () => {
-  it('pushes history', () => {
-    const state: BoardState = {
-      circuit: {
-        nodes: [{ id: 'in1', kind: 'input', label: 'A', x: 0, y: 24 }],
-        wires: [],
-      },
-      pendingWire: null,
-      selected: null,
-      history: [],
-    }
-    const s = boardReducer(state, { type: 'SET_INPUT', label: 'A', value: 1 })
-    expect(s.history).toHaveLength(1)
-  })
-})
-
 /* ---------- UNDO ---------- */
 
 describe('UNDO', () => {

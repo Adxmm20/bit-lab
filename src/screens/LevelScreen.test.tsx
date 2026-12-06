@@ -4,32 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
 import { LevelScreen } from './LevelScreen'
-import { PROGRESS_KEY } from '../game/progress'
 import { l1 } from '../game/levels/01-light-it-up'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
+import { l6 } from '../game/levels/06-half-adder'
 import { l7 } from '../game/levels/07-full-adder'
 import { l8 } from '../game/levels/08-four-bit-adder'
 import type { Level } from '../game/levels/types'
 import type { Pin } from '../engine/types'
-
-function fakeStorage(): Storage {
-  const map = new Map<string, string>()
-  return {
-    get length() {
-      return map.size
-    },
-    clear: () => map.clear(),
-    getItem: key => map.get(key) ?? null,
-    key: index => Array.from(map.keys())[index] ?? null,
-    removeItem: key => {
-      map.delete(key)
-    },
-    setItem: (key, value) => {
-      map.set(key, value)
-    },
-  }
-}
 
 /** Wire the level-2 inverter the way a player would. */
 async function buildInverter(user: ReturnType<typeof userEvent.setup>) {
@@ -249,6 +231,29 @@ describe('LevelScreen', () => {
     expect(screen.getByText('0/2 cases')).toBeInTheDocument()
   })
 
+  it('does not tick or count cases when a cycle also has a wired output', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l3} />)
+
+    await user.click(screen.getByTestId('palette-AND'))
+    await user.click(screen.getByTestId('palette-AND'))
+
+    // g1 -> g2 -> g1 loops, while g1 also fans out to the wired bulb Y.
+    await user.click(screen.getByLabelText('output pin G1'))
+    await user.click(screen.getByLabelText('input pin G20'))
+    await user.click(screen.getByLabelText('output pin G2'))
+    await user.click(screen.getByLabelText('input pin G10'))
+    await user.click(screen.getByLabelText('output pin G1'))
+    await user.click(screen.getByLabelText('input pin Y'))
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/loop/i)
+    // The loop leaves every output unresolved, even though Y has a wire.
+    expect(screen.getByText('0/4 cases')).toBeInTheDocument()
+    expect(screen.queryAllByLabelText('pass')).toHaveLength(0)
+    expect(screen.getAllByLabelText('waiting for a wire')).toHaveLength(l3.spec.rows.length)
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
+  })
+
   it('explains a loop in plain English instead of engine jargon', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)
@@ -332,6 +337,16 @@ describe('LevelScreen', () => {
     expect(within(panel).getByRole('button', { name: /next/i })).toBeInTheDocument()
   })
 
+  it('names gates and chips separately in the solved panel', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l6} />)
+
+    await buildReference(user, l6)
+
+    const panel = await screen.findByLabelText('Level solved')
+    expect(within(panel).getByText('2 gates · par 2')).toBeInTheDocument()
+  })
+
   it('pulses the wires before the solved panel appears', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l1} />)
@@ -372,19 +387,18 @@ describe('LevelScreen', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
   })
 
-  it('saves the level result through the injected storage', async () => {
+  it('keeps the solved panel after the player edits the board again', async () => {
     const user = userEvent.setup()
-    const storage = fakeStorage()
-    render(<LevelScreen level={l1} storage={storage} />)
+    render(<LevelScreen level={l2} />)
 
-    await buildDirectWire(user)
-    await screen.findByLabelText('Level solved')
+    await buildInverter(user)
+    expect(await screen.findByLabelText('Level solved')).toBeInTheDocument()
 
-    const saved = JSON.parse(storage.getItem(PROGRESS_KEY)!)
-    expect(saved).toEqual({
-      version: 1,
-      levels: { 'light-it-up': { stars: 3, bestGates: 0 } },
-    })
+    // Nudging the board after solving is not a dismissal.
+    await user.click(screen.getByTestId('palette-NOT'))
+
+    expect(screen.getByLabelText('Level solved')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /next/i })).toBeInTheDocument()
   })
 
   it('reports a solved run so the shell can save it', async () => {
