@@ -31,11 +31,11 @@ export function allCombinations(n: number): Bit[][] {
 export function rowsFromFn(
   inputs: string[],
   outputs: string[],
-  fn: (ins: Bit[]) => Bit[],
+  fn: (ins: Bit[]) => number[],
 ): TruthRow[] {
   return allCombinations(inputs.length).map(ins => {
     const out = fn(ins)
-    return { in: ins, out: outputs.map((_, i) => out[i] ?? 0) }
+    return { in: ins, out: outputs.map((_, i) => (out[i] ?? 0) as Bit) }
   })
 }
 
