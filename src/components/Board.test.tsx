@@ -161,6 +161,22 @@ describe('Seven-segment display', () => {
   })
 })
 
+describe('board edges', () => {
+  it('gives the output bulb the same air the switch column has', () => {
+    render(<Board state={emptyBoard} dispatch={vi.fn()} level={l2} highlight={new Set()} />)
+
+    const svg = screen.getByRole('group', { name: 'circuit board' })
+    const [x, , w] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number)
+    const bulb = screen.getByTestId('bulb-shape-out:Y')
+    const bulbRight = Number(bulb.getAttribute('cx')) + Number(bulb.getAttribute('r'))
+    const switchLeft = Number(screen.getByTestId('switch-shape-in:A').getAttribute('x'))
+
+    /* The bulb is not cut by the border, and the frame is symmetric. */
+    expect(bulbRight).toBeLessThan(x + w)
+    expect(x + w - bulbRight).toBeCloseTo(switchLeft - x, 6)
+  })
+})
+
 describe('I/O labels', () => {
   it('keeps the switch value inside the switch and its label above it', () => {
     render(

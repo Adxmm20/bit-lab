@@ -32,8 +32,16 @@ const LABEL_ROOM = 20
 /** Room kept to the right of a bulb column whose names sit beside it. */
 const LABEL_GUTTER = 56
 
-/** Air between the output bulbs and a display drawn beside them. */
+/** Air kept between the output bulbs and a display drawn beside them. */
 const DISPLAY_GAP = 28
+
+/**
+ * Air kept to the right of the output bulbs. The switch column sits
+ * `PADDING` inside the board plus the viewBox's own `PADDING`, so the bulbs get
+ * the same 80 units back: a bulb can be drawn 56 tall, wider than the 48-unit
+ * body it is centred on, and used to run into the panel border.
+ */
+const IO_EDGE_AIR = 2 * PADDING
 
 /** How far the pointer may travel before a press becomes a drag, not a click. */
 const DRAG_THRESHOLD = 4
@@ -409,7 +417,18 @@ export function Board({
   /* A display needs its own column beside the bulbs: gap, bars, then edge air. */
   const hasDisplay = level.display === 'seven-segment'
   const displaySlot = hasDisplay ? DISPLAY_GAP + SEVEN_SEGMENT_W + PADDING : 0
-  const sw = level.board.w + 2 * PADDING + (needsRightGutter ? LABEL_GUTTER : 0) + displaySlot
+  const baseSw =
+    level.board.w + 2 * PADDING + (needsRightGutter ? LABEL_GUTTER : 0) + displaySlot
+  /*
+   * A bulb is centred on its body but can be drawn wider than it. Extend the
+   * canvas so the rightmost bulb clears the border by the same air the switch
+   * column has on the left. `-sx` is the viewBox's own left margin.
+   */
+  const bulbRight = outputs.reduce(
+    (right, out) => Math.max(right, out.x + NODE_W / 2 + Math.max(NODE_H, out.height) / 2),
+    0,
+  )
+  const sw = Math.max(baseSw, bulbRight + IO_EDGE_AIR - sx)
   const sh = level.board.h + 2 * PADDING
 
   /*
@@ -425,7 +444,12 @@ export function Board({
   const svgRef = useRef<SVGSVGElement | null>(null)
   /* The board's own box: the ancestor walk for a scroll container starts here. */
   const boardRef = useRef<HTMLDivElement | null>(null)
-  const restingWidth = minWidth === undefined ? undefined : minWidth + displaySlot
+  /*
+   * On a phone the rest width is the level's natural one unit per CSS pixel, so
+   * 44px touch targets stay 44px. It may be wider than the level's board when
+   * the I/O air is counted, and the wrapper scrolls to take it.
+   */
+  const restingWidth = minWidth === undefined ? undefined : Math.max(minWidth + displaySlot, sw)
   const introCamera = useBoardIntro({
     enabled: intro === true,
     full: fullBox,
