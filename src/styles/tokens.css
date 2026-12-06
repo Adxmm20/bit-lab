@@ -37,3 +37,20 @@
   --lab-radius-sm: 4px;
   --lab-radius-md: 8px;
 }
+
+/* A single, short celebration pulse — never longer than 250ms. */
+@keyframes lab-wire-pulse {
+  0% {
+    opacity: 0.35;
+  }
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.wire-pulse {
+  animation: lab-wire-pulse 220ms ease-in-out 1;
+}
