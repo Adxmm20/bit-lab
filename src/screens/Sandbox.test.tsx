@@ -42,4 +42,13 @@ describe('Sandbox', () => {
     await user.click(screen.getByRole('button', { name: 'switch A' }))
     expect(screen.getByTestId('bulb-out:Y')).toHaveAttribute('data-lit', 'true')
   })
+
+  it('explains a rejected wire instead of dropping it silently', async () => {
+    const user = userEvent.setup()
+    render(<Sandbox />)
+
+    await user.click(screen.getByLabelText('input pin Y'))
+
+    expect(screen.getByRole('status')).toHaveTextContent(/start a wire from an output pin/i)
+  })
 })
