@@ -1,8 +1,8 @@
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, pinPoint } from '../game/board'
+import { NODE_W, pinPoint, wireError } from '../game/board'
 import { gateInputCount } from '../engine/gates'
-import type { CircuitNode, NodeId, GateKind } from '../engine/types'
+import type { Bit, CircuitNode, NodeId, GateKind, Pin } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
 import { WirePath } from './WirePath'
@@ -14,6 +14,10 @@ type BoardProps = {
   dispatch: React.Dispatch<BoardAction>
   level: Level
   highlight: Set<NodeId>
+  /** Live values by label: switch states for inputs, simulated bits for bulbs. */
+  values?: Record<string, Bit>
+  /** Called when the player clicks a switch body. */
+  onToggleInput?: (label: string) => void
 }
 
 /**
@@ -46,8 +50,20 @@ function specIO(level: Level) {
   return { inputs, outputs }
 }
 
-export function Board({ state, dispatch, level, highlight }: BoardProps) {
-  void dispatch
+/**
+ * The spec's switches and bulbs as circuit nodes. They are rendered from
+ * `level.spec`, but they must also exist in the circuit so wires can start and
+ * end on them and so `evaluateCircuit` can read the inputs and publish outputs.
+ */
+export function specNodes(level: Level): CircuitNode[] {
+  const { inputs, outputs } = specIO(level)
+  return [
+    ...inputs.map(i => ({ id: i.id, kind: 'input' as const, label: i.label, x: i.x, y: i.y })),
+    ...outputs.map(o => ({ id: o.id, kind: 'output' as const, label: o.label, x: o.x, y: o.y })),
+  ]
+}
+
+export function Board({ state, dispatch, level, highlight, values, onToggleInput }: BoardProps) {
   const { inputs, outputs } = specIO(level)
   const sx = -PADDING
   const sy = -PADDING
@@ -58,6 +74,22 @@ export function Board({ state, dispatch, level, highlight }: BoardProps) {
   const nodeMap = new Map<string, CircuitNode>()
   for (const n of state.circuit.nodes) {
     nodeMap.set(n.id, n)
+  }
+
+  /**
+   * Click-to-wire: an output pin starts a wire, an input pin finishes it.
+   * Illegal targets are simply ignored — the pending wire stays live so the
+   * player can pick a different pin.
+   */
+  function handlePin(pin: Pin, role: 'in' | 'out') {
+    if (role === 'out') {
+      dispatch({ type: 'BEGIN_WIRE', pin })
+      return
+    }
+    if (!state.pendingWire) return
+    if (wireError(state, pin) === null) {
+      dispatch({ type: 'COMPLETE_WIRE', pin })
+    }
   }
 
   return (
@@ -106,6 +138,9 @@ export function Board({ state, dispatch, level, highlight }: BoardProps) {
             x={inp.x}
             y={inp.y}
             highlight={highlight.has(inp.id)}
+            value={values?.[inp.label]}
+            onToggle={onToggleInput ? () => onToggleInput(inp.label) : undefined}
+            onPinClick={handlePin}
           />
         ))}
 
@@ -118,6 +153,8 @@ export function Board({ state, dispatch, level, highlight }: BoardProps) {
             x={out.x}
             y={out.y}
             highlight={highlight.has(out.id)}
+            lit={values?.[out.label] === 1}
+            onPinClick={handlePin}
           />
         ))}
 
@@ -129,6 +166,7 @@ export function Board({ state, dispatch, level, highlight }: BoardProps) {
               key={node.id}
               node={node as CircuitNode & { kind: 'gate' }}
               highlight={highlight.has(node.id)}
+              onPinClick={handlePin}
             />
           ))}
       </svg>
