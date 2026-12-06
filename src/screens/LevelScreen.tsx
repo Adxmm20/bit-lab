@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
@@ -680,12 +680,24 @@ export function LevelScreen({
      board's sheet and is rendered inside `boardBlock`. */
   const paletteBlock = palette
 
-  /* DOM order is visual order, so Tab follows the layout the player sees. */
+  /* DOM order is visual order, so Tab follows the layout the player sees.
+   * Each block is keyed so React reconciles by role rather than by position. */
   const blocks = desktop
-    ? [paletteBlock, boardBlock, specBlock]
+    ? [
+        <Fragment key="palette">{paletteBlock}</Fragment>,
+        <Fragment key="board">{boardBlock}</Fragment>,
+        <Fragment key="spec">{specBlock}</Fragment>,
+      ]
     : phone
-      ? [boardBlock, specBlock]
-      : [boardBlock, paletteBlock, specBlock]
+      ? [
+          <Fragment key="board">{boardBlock}</Fragment>,
+          <Fragment key="spec">{specBlock}</Fragment>,
+        ]
+      : [
+          <Fragment key="board">{boardBlock}</Fragment>,
+          <Fragment key="palette">{paletteBlock}</Fragment>,
+          <Fragment key="spec">{specBlock}</Fragment>,
+        ]
 
   return (
     <main
