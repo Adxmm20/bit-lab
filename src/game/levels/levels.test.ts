@@ -1,8 +1,8 @@
-import { LEVELS, getLevel } from './index';
+import { LEVELS, chipCircuits, getLevel } from './index';
 import { evaluateSpec, rowsFromFn } from '../../engine/truth';
 
 it.each(LEVELS.map(l => [l.id, l] as const))('%s reference circuit satisfies its spec', (_id, level) => {
-  const r = evaluateSpec(level.reference, level.spec);
+  const r = evaluateSpec(level.reference, level.spec, { chips: chipCircuits() });
   expect(r.error).toBeNull();
   expect(r.allPass).toBe(true);
 });
@@ -33,6 +33,15 @@ it('full adder has eight rows and two outputs', () => {
   const l = getLevel('full-adder')!;
   expect(l.spec.rows).toHaveLength(8);
   expect(l.spec.outputs).toEqual(['S', 'Cout']);
+});
+it('level 8 uses full-adder chips, not raw gates', () => {
+  const l = getLevel('four-bit-adder')!;
+  expect(l.chips).toEqual(['full-adder']);
+  expect(l.reference.nodes.filter(n => n.kind === 'chip')).toHaveLength(4);
+  expect(l.reference.nodes.filter(n => n.kind === 'gate')).toHaveLength(0);
+});
+it('level 8 covers all 256 combinations', () => {
+  expect(getLevel('four-bit-adder')!.spec.rows).toHaveLength(256);
 });
 it('levels are numbered 1..n in order', () => {
   LEVELS.forEach((l, i) => expect(l.number).toBe(i + 1));

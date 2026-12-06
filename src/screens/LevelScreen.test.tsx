@@ -9,6 +9,7 @@ import { l1 } from '../game/levels/01-light-it-up'
 import { l2 } from '../game/levels/02-inverter'
 import { l3 } from '../game/levels/03-only-when-both'
 import { l7 } from '../game/levels/07-full-adder'
+import { l8 } from '../game/levels/08-four-bit-adder'
 import type { Level } from '../game/levels/types'
 import type { Pin } from '../engine/types'
 
@@ -424,12 +425,38 @@ describe('LevelScreen', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
-  it('offers the map instead of Next after the final level', async () => {
+  it('hands level 8 to the shell after level 7', async () => {
     const user = userEvent.setup()
     const onNext = vi.fn()
     render(<LevelScreen level={l7} onNext={onNext} />)
 
     await buildReference(user, l7)
+    await user.click(screen.getByRole('button', { name: /run/i }))
+    const panel = await screen.findByLabelText('Level solved')
+
+    await user.click(within(panel).getByRole('button', { name: /next/i }))
+
+    expect(onNext).toHaveBeenCalledWith(l8)
+  })
+
+  it('offers the map instead of Next when there is no next level', async () => {
+    /*
+     * Level 8 is the real last level, but it is solved with chips, which the
+     * palette does not offer yet. This fixture is not on the ladder, so
+     * `nextLevel` has no successor and the end-of-ladder branch is exercised
+     * directly.
+     */
+    const lastLevel: Level = {
+      ...l1,
+      id: 'last-level-fixture',
+      number: 99,
+      title: 'Last Level',
+    }
+    const user = userEvent.setup()
+    const onNext = vi.fn()
+    render(<LevelScreen level={lastLevel} onNext={onNext} />)
+
+    await buildDirectWire(user)
     await user.click(screen.getByRole('button', { name: /run/i }))
 
     const panel = await screen.findByLabelText('Level solved')

@@ -1,6 +1,6 @@
 import { evaluateCircuit } from './evaluate'
 import type { EvalResult } from './evaluate'
-import type { Bit, Circuit, Spec, TruthRow } from './types'
+import type { Bit, ChipOptions, Circuit, Spec, TruthRow } from './types'
 
 export type SpecRow = { in: Bit[]; out: Bit[]; actual: Bit[]; pass: boolean }
 
@@ -47,11 +47,8 @@ export function rowsFromFn(
 export function evaluateSpec(
   circuit: Circuit,
   spec: Spec,
-  opts?: { chips?: Record<string, Circuit> },
+  opts?: ChipOptions,
 ): SpecResult {
-  // Chips stay inert (every output reads 0) until Task 14 wires them through.
-  void opts
-
   let error: EvalResult['error'] = null
   const rows: SpecRow[] = spec.rows.map(row => {
     const inputs: Record<string, Bit> = {}
@@ -59,7 +56,7 @@ export function evaluateSpec(
       inputs[label] = row.in[i] === 1 ? 1 : 0
     })
 
-    const result = evaluateCircuit(circuit, inputs)
+    const result = evaluateCircuit(circuit, inputs, opts)
     if (result.error) error = result.error
 
     const actual = spec.outputs.map(label => (result.outputs[label] === 1 ? 1 : 0))

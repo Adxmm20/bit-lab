@@ -1,5 +1,5 @@
 import { gateInputCount } from './gates'
-import type { Circuit, CircuitNode, NodeId, Pin, Wire } from './types'
+import type { ChipOptions, Circuit, CircuitNode, NodeId, Pin, Wire } from './types'
 
 export type ValidationError = {
   code: 'DUPLICATE_DRIVER' | 'BAD_PIN' | 'UNKNOWN_NODE'
@@ -15,8 +15,46 @@ export function pinKey(pin: Pin): string {
   return `${pin.node}:${pin.pin}`
 }
 
-/** Pins that accept a wire, i.e. the pins on the left edge of a node. */
-export function inputPinsOf(node: CircuitNode): Pin[] {
+type InputNode = Extract<CircuitNode, { kind: 'input' }>
+type OutputNode = Extract<CircuitNode, { kind: 'output' }>
+
+/**
+ * The input nodes of a chip's stored circuit, in array order. A reference
+ * lists its inputs in spec order, which is what gives chip pin `k` its meaning.
+ * Repeated ids are ignored, matching the first-node-wins rule everywhere else.
+ */
+export function circuitInputs(circuit: Circuit): InputNode[] {
+  const seen = new Set<NodeId>()
+  const nodes: InputNode[] = []
+  for (const node of circuit.nodes) {
+    if (node.kind !== 'input' || seen.has(node.id)) continue
+    seen.add(node.id)
+    nodes.push(node)
+  }
+  return nodes
+}
+
+/** The output nodes of a chip's stored circuit, in array order. */
+export function circuitOutputs(circuit: Circuit): OutputNode[] {
+  const seen = new Set<NodeId>()
+  const nodes: OutputNode[] = []
+  for (const node of circuit.nodes) {
+    if (node.kind !== 'output' || seen.has(node.id)) continue
+    seen.add(node.id)
+    nodes.push(node)
+  }
+  return nodes
+}
+
+/**
+ * Pins that accept a wire, i.e. the pins on the left edge of a node.
+ *
+ * A chip's pins are one typed list: its declared inputs first, then its
+ * declared outputs. Pin `k` of an input is input node `k` of the chip's
+ * reference circuit. Without a chip map a chip has no enumerable pins, which
+ * keeps every caller that has no chip context working as it did before.
+ */
+export function inputPinsOf(node: CircuitNode, opts?: ChipOptions): Pin[] {
   switch (node.kind) {
     case 'input':
       return []
@@ -24,16 +62,20 @@ export function inputPinsOf(node: CircuitNode): Pin[] {
       return [{ node: node.id, pin: 0 }]
     case 'gate':
       return Array.from({ length: gateInputCount(node.gate) }, (_, pin) => ({ node: node.id, pin }))
-    case 'chip':
-      // A chip's pins are its level's declared inputs and outputs, which a bare
-      // Circuit does not carry. Task 14 supplies them; until then a chip has no
-      // enumerable input pins.
-      return []
+    case 'chip': {
+      const chip = opts?.chips?.[node.levelId]
+      if (!chip) return []
+      return circuitInputs(chip).map((_, pin) => ({ node: node.id, pin }))
+    }
   }
 }
 
-/** Pins that can drive a wire, i.e. the pins on the right edge of a node. */
-export function outputPinsOf(node: CircuitNode): Pin[] {
+/**
+ * Pins that can drive a wire, i.e. the pins on the right edge of a node.
+ * A chip's outputs continue the same typed list after its inputs, so no pin
+ * index is ever both a source and a sink.
+ */
+export function outputPinsOf(node: CircuitNode, opts?: ChipOptions): Pin[] {
   switch (node.kind) {
     case 'input':
       return [{ node: node.id, pin: 0 }]
@@ -41,8 +83,12 @@ export function outputPinsOf(node: CircuitNode): Pin[] {
       return []
     case 'gate':
       return [{ node: node.id, pin: 0 }]
-    case 'chip':
-      return []
+    case 'chip': {
+      const chip = opts?.chips?.[node.levelId]
+      if (!chip) return []
+      const offset = circuitInputs(chip).length
+      return circuitOutputs(chip).map((_, output) => ({ node: node.id, pin: offset + output }))
+    }
   }
 }
 
@@ -50,17 +96,18 @@ function isPinIndex(pin: number): boolean {
   return Number.isInteger(pin) && pin >= 0
 }
 
-function isOutputPin(node: CircuitNode, pin: number): boolean {
+function isOutputPin(node: CircuitNode, pin: number, opts?: ChipOptions): boolean {
   if (!isPinIndex(pin)) return false
-  // Chip pin layouts arrive with Task 14; any non-negative index is accepted here.
-  if (node.kind === 'chip') return true
-  return outputPinsOf(node).some(p => p.pin === pin)
+  // With no chip map there is no declared layout, so a chip keeps the old
+  // permissive behaviour rather than suddenly rejecting every wire.
+  if (node.kind === 'chip' && !opts?.chips) return true
+  return outputPinsOf(node, opts).some(p => p.pin === pin)
 }
 
-function isInputPin(node: CircuitNode, pin: number): boolean {
+function isInputPin(node: CircuitNode, pin: number, opts?: ChipOptions): boolean {
   if (!isPinIndex(pin)) return false
-  if (node.kind === 'chip') return true
-  return inputPinsOf(node).some(p => p.pin === pin)
+  if (node.kind === 'chip' && !opts?.chips) return true
+  return inputPinsOf(node, opts).some(p => p.pin === pin)
 }
 
 /** First node wins if a circuit ever repeats an id. */
@@ -76,7 +123,7 @@ function nodeIndex(circuit: Circuit): Map<NodeId, CircuitNode> {
  * Structural problems only. A combinational cycle is legal while building and
  * is reported by `evaluateCircuit`, not here.
  */
-export function validateCircuit(circuit: Circuit): ValidationError[] {
+export function validateCircuit(circuit: Circuit, opts?: ChipOptions): ValidationError[] {
   const nodes = nodeIndex(circuit)
   const errors: ValidationError[] = []
   const drivers = new Map<string, Wire[]>()
@@ -91,7 +138,7 @@ export function validateCircuit(circuit: Circuit): ValidationError[] {
         message: `Wire starts at unknown node "${wire.from.node}".`,
         pins: [wire.from],
       })
-    } else if (!isOutputPin(from, wire.from.pin)) {
+    } else if (!isOutputPin(from, wire.from.pin, opts)) {
       errors.push({
         code: 'BAD_PIN',
         message: `Pin "${pinKey(wire.from)}" is not an output pin.`,
@@ -105,7 +152,7 @@ export function validateCircuit(circuit: Circuit): ValidationError[] {
         message: `Wire ends at unknown node "${wire.to.node}".`,
         pins: [wire.to],
       })
-    } else if (!isInputPin(to, wire.to.pin)) {
+    } else if (!isInputPin(to, wire.to.pin, opts)) {
       errors.push({
         code: 'BAD_PIN',
         message: `Pin "${pinKey(wire.to)}" is not an input pin.`,
@@ -136,7 +183,7 @@ export function validateCircuit(circuit: Circuit): ValidationError[] {
  * wire into each input pin. Invalid or duplicate wires are dropped rather than
  * thrown on, so a half-built board still evaluates.
  */
-export function effectiveWires(circuit: Circuit): Wire[] {
+export function effectiveWires(circuit: Circuit, opts?: ChipOptions): Wire[] {
   const nodes = nodeIndex(circuit)
   const seen = new Set<string>()
   const wires: Wire[] = []
@@ -145,7 +192,7 @@ export function effectiveWires(circuit: Circuit): Wire[] {
     const from = nodes.get(wire.from.node)
     const to = nodes.get(wire.to.node)
     if (!from || !to) continue
-    if (!isOutputPin(from, wire.from.pin) || !isInputPin(to, wire.to.pin)) continue
+    if (!isOutputPin(from, wire.from.pin, opts) || !isInputPin(to, wire.to.pin, opts)) continue
 
     const key = pinKey(wire.to)
     if (seen.has(key)) continue
@@ -157,7 +204,7 @@ export function effectiveWires(circuit: Circuit): Wire[] {
 }
 
 /** Kahn's algorithm over the effective wires. */
-export function topoSort(circuit: Circuit): TopoResult {
+export function topoSort(circuit: Circuit, opts?: ChipOptions): TopoResult {
   const nodes = nodeIndex(circuit)
   const ids = [...nodes.keys()]
   const indegree = new Map<NodeId, number>()
@@ -168,7 +215,7 @@ export function topoSort(circuit: Circuit): TopoResult {
     outgoing.set(id, [])
   }
 
-  for (const wire of effectiveWires(circuit)) {
+  for (const wire of effectiveWires(circuit, opts)) {
     outgoing.get(wire.from.node)!.push(wire.to.node)
     indegree.set(wire.to.node, (indegree.get(wire.to.node) ?? 0) + 1)
   }
