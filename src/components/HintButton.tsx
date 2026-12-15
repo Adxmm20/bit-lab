@@ -41,13 +41,17 @@ export function HintButton({
     >
       <button
         type="button"
+        className="lab-rim"
         onClick={onRequest}
         disabled={exhausted}
         style={{
           padding: '8px 16px',
           borderRadius: 'var(--lab-radius-sm)',
           border: '1px solid var(--lab-line-strong)',
-          background: 'transparent',
+          /* Glass with the amber rim on hover via .lab-rim. */
+          background: 'var(--lab-glass)',
+          backdropFilter: 'var(--lab-blur)',
+          WebkitBackdropFilter: 'var(--lab-blur)',
           color: 'var(--lab-ink)',
           fontFamily: 'var(--lab-font-mono)',
           fontWeight: 700,

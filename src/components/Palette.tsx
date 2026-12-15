@@ -35,7 +35,10 @@ type PaletteProps = {
 
 const baseButton: CSSProperties = {
   padding: '8px 16px',
-  background: 'var(--lab-surface)',
+  /* Dark glass with the amber rim on hover/active — the shared control look. */
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   border: '1px solid var(--lab-line-strong)',
   borderRadius: 6,
@@ -43,6 +46,7 @@ const baseButton: CSSProperties = {
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,
   whiteSpace: 'nowrap',
+  transition: 'color 200ms ease, border-color 200ms ease',
   /*
    * A touch drag must not scroll the page instead of carrying the part.
    * Chromium honours touch-action on HTML (the SVG board needs the extra
@@ -68,7 +72,10 @@ const infoButton: CSSProperties = {
 const infoCard: CSSProperties = {
   margin: 0,
   padding: '10px 12px',
-  background: 'var(--lab-surface)',
+  /* Glass panel, like every card. */
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   border: '1px solid var(--lab-line-strong)',
   borderRadius: 6,
   fontFamily: 'var(--lab-font-mono)',
@@ -90,11 +97,14 @@ const infoCell: CSSProperties = {
 
 function buttonStyle(active: boolean): CSSProperties {
   if (!active) return baseButton
+  /*
+   * The armed state: the amber rim (from .lab-rim on the button, driven by
+   * aria-pressed) plus a warm border carry "this one is selected" — the
+   * rim and the border, never colour alone.
+   */
   return {
     ...baseButton,
-    border: '2px solid var(--lab-accent)',
-    background: 'var(--lab-surface-raised)',
-    boxShadow: '0 0 0 2px var(--lab-accent)',
+    border: '1px solid var(--lab-accent)',
   }
 }
 
@@ -143,6 +153,13 @@ export function Palette({
         alignItems: column ? 'stretch' : 'center',
         gap: 8,
         padding: 12,
+        /* The palette is a glass panel: frosted, translucent, thin-edged. */
+        background: 'var(--lab-glass)',
+        backdropFilter: 'var(--lab-blur)',
+        WebkitBackdropFilter: 'var(--lab-blur)',
+        border: '1px solid var(--lab-line)',
+        borderRadius: 'var(--lab-radius-md)',
+        boxSizing: 'border-box',
       }}
     >
       {gates.map(g => {
@@ -164,6 +181,7 @@ export function Palette({
             <button
               type="button"
               role="button"
+              className="lab-rim"
               data-testid={`palette-${g}`}
               aria-pressed={active}
               onClick={() => onPlace(g)}
@@ -175,6 +193,7 @@ export function Palette({
             {info ? (
               <button
                 type="button"
+                className="lab-rim"
                 data-testid={`palette-info-${g}`}
                 aria-label={`What the ${g} gate does`}
                 aria-expanded={infoOpen}
@@ -223,6 +242,7 @@ export function Palette({
                 key={chip.levelId}
                 type="button"
                 role="button"
+                className="lab-rim"
                 data-testid={`palette-chip-${chip.levelId}`}
                 aria-pressed={active}
                 onClick={() => onPlaceChip?.(chip.levelId)}

@@ -32,7 +32,7 @@ export function Bin({ active, armed, noun, onDelete, ref }: BinProps) {
     <button
       ref={ref}
       type="button"
-      className="lab-bin"
+      className="lab-bin lab-rim"
       data-over={armed ? 'true' : 'false'}
       aria-label={label}
       disabled={!active}

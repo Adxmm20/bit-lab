@@ -21,7 +21,10 @@ export function ConceptCard({ name, body }: ConceptCardProps) {
     <section
       aria-label="Concept"
       style={{
-        background: 'var(--lab-surface-raised)',
+        /* A glass panel nested in the solved glass panel: raised, frosted. */
+        background: 'var(--lab-glass)',
+        backdropFilter: 'var(--lab-blur)',
+        WebkitBackdropFilter: 'var(--lab-blur)',
         border: '1px solid var(--lab-line-strong)',
         borderRadius: 'var(--lab-radius-md)',
         padding: 'var(--lab-space-3)',

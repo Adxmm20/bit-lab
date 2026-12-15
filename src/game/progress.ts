@@ -7,6 +7,41 @@ export type Progress = {
 
 export const PROGRESS_KEY = 'bit-lab-progress'
 
+/** The remembered look: 'light' or 'dark'. Absent means "follow the OS". */
+export const THEME_KEY = 'bit-lab-theme'
+
+export type Theme = 'light' | 'dark'
+
+function isTheme(value: unknown): value is Theme {
+  return value === 'light' || value === 'dark'
+}
+
+/**
+ * The theme the player chose, or null when they never did — null lets the
+ * operating system's preference decide, exactly as the game did before the
+ * toggle existed. Corrupt values also read as "no choice": the fallback is
+ * the OS, never a guess.
+ */
+export function readTheme(storage: Storage): Theme | null {
+  try {
+    const raw = storage.getItem(THEME_KEY)
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    return isTheme(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+/** Remember the choice. A failing write must never break play. */
+export function writeTheme(storage: Storage, theme: Theme): void {
+  try {
+    storage.setItem(THEME_KEY, JSON.stringify(theme))
+  } catch {
+    // Private-mode storage and quota failures must never break play.
+  }
+}
+
 function emptyProgress(): Progress {
   return { version: 1, levels: {} }
 }

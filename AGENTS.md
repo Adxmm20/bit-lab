@@ -19,7 +19,7 @@ adder assembled from chips they designed themselves.
 - **Repo:** https://github.com/Adxmm20/bit-lab (public) — `Adxmm20`
 - **Origin:** BICS 1302 Introduction to Computer Organization, IIUM — group project (20%).
   The website is the artifact; a teammate writes the report and records the video.
-- **Status:** 9 levels + sandbox, 433 tests passing, tagged `v1.1`.
+- **Status:** 9 levels + sandbox, 490 tests passing, glassmorphism restyle with dual themes.
 
 The rubric rewards **technical depth** and **creativity**, not screen count. That is why
 the finale is "build an adder from a part you made" rather than another gate tutorial.
@@ -72,8 +72,8 @@ the place complexity accumulates; prefer extracting from it over adding to it.
    `document`/`getComputedStyle`). Do not add a third without saying so loudly.
 
 2. **`localStorage` is touched only in `src/game/progress.ts`, and read/written only from
-   `App.tsx`.** Components take a `Storage` or a callback so tests stay pure. Key:
-   `bit-lab-progress`.
+   `App.tsx`.** Components take a `Storage` or a callback so tests stay pure. Keys:
+   `bit-lab-progress`, `bit-lab-theme`.
 
 3. **No hex colours outside `src/styles/tokens.css`.** Everything goes through
    `var(--lab-*)`. Verify with:
@@ -90,8 +90,17 @@ the place complexity accumulates; prefer extracting from it over adding to it.
 5. **Colour is never the only signal.** A failing row carries `✕` and `got X, expected Y`.
    A floating pin is hollow *and* named.
 
-6. **Colour scheme:** the light "Lab Bench" palette is the default; a drafting-board navy
-   variant follows `prefers-color-scheme`. Amber means *live/on* only. Actions are teal.
+6. **Colour scheme:** two themes, one language — dark-mode glassmorphism and
+   a light-glass variant, switched by the sun/moon toggle in the top-right
+   corner (persisted in `bit-lab-theme`; no stored choice follows the OS).
+   Surfaces are translucent glass (`--lab-glass`, 12px frosted blur,
+   ultra-thin borders). Interactive elements carry the **Amber Rim Glow** —
+   a thin warm line along the top edge plus a soft downward bleed — strictly
+   on hover, focus and active/selected states, never at rest. Inactive text
+   is muted grey (`--lab-ink-dim`), active text is full ink. On the board,
+   the amber *fill*-and-halo still means live/on; the rim and the fill never
+   share a shape. The SVG board cannot blur, so parts keep solid fills
+   (`--lab-surface`) while HTML chrome gets true glass.
 
 ---
 
@@ -228,7 +237,7 @@ logic between bars. Do not "fix" this by enlarging par without enlarging the boa
 
 ## 9. Testing notes
 
-- 433 tests in 38 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
+- 490 tests in 44 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
   covered automatically.
 - Pure logic lives in `engine/` and `game/` **specifically so it can be tested**. Keep new
   logic there rather than inside components.
@@ -255,8 +264,8 @@ localStorage.setItem('bit-lab-progress', JSON.stringify({
 }))
 ```
 
-Reload after setting it. To see the **light** palette on a dark-mode OS, either change the
-OS preference or inject the light tokens over `:root` — the app follows the OS by design.
+Reload after setting it. The sun/moon toggle in the top-right corner switches themes and
+remembers the choice (`bit-lab-theme`); with no stored choice the app follows the OS.
 
 To drive the board programmatically: palette buttons arm a part, then a click on the board
 places it. SVG elements have **no** `.click()`; dispatch a `MouseEvent` with `bubbles: true`
@@ -272,8 +281,6 @@ and real `clientX`/`clientY`.
   headline claim of the report. Level 8 is the most likely place to overrun.
 
 **Worth doing:**
-- Theme toggle with persistence (currently OS-only; the design asked for a remembered
-  toggle).
 - `1`/`0` keyboard hotkeys for switches (designed, not built).
 - Sandbox: no cycle message, no `Ctrl+Z`.
 - Touch targets on gate inputs are 40px (`MIN_PIN_HIT_H`), not the 44px minimum.
