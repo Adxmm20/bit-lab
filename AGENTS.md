@@ -193,6 +193,19 @@ When an overlay must escape its panel, raise the *panel* (position + z-index on 
 ancestor that competes in the right context), not the child — and make the overlay
 `pointer-events: none` if it overhangs something interactive.
 
+**The board's viewBox has two owners in sequence.** `useBoardIntro` writes it
+imperatively while the opening camera plays; afterwards `useBoardZoom` owns it through
+React (`zoom.box ?? fullBox`). Anything that mutates the viewBox must be inert while
+`introCamera.active` or it will fight the camera — and the handoff is seamless only
+because both writers show the same resting box at the swap.
+
+**Browser checks: click a pin's halo, not its centre.** The drawn pin dot (~5px) sits
+on top of the hit band and intercepts a dead-centre click; probe offsets around the
+centre with `elementFromPoint` until the hit-band element is on top. And board
+placement is **slot-based** — a click anywhere places into the nearest free slot,
+never at the click point — so position parts by dragging at rest, then zoom, before
+testing interactions at magnification.
+
 ---
 
 ## 7. Domain model, briefly
