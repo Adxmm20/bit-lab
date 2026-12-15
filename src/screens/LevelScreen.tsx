@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
-import type { Level } from '../game/levels/types'
+import { gateCount, type Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
 import {
   CHIP_STEP_X,
@@ -26,7 +26,6 @@ import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
 import { PartsTicker } from '../components/PartsTicker'
-import { gateCount } from '../game/levels/types'
 import { ConceptCard } from '../components/ConceptCard'
 import { StarRating } from '../components/StarRating'
 import { HintButton } from '../components/HintButton'
@@ -212,12 +211,12 @@ export function LevelScreen({
   )
   /*
    * The solved panel belongs to the player until they close it themselves — but
-   * only while the solve still stands. An edit that un-solves the board (an undo
-   * that removes a wire) turns "Solved!" into a lie, so the panel comes down
-   * with the celebration timer. Edits that keep the spec passing, like adding a
-   * part, leave it up.
+   * only while the solve still stands. The gate is the same predicate the case
+   * ticker and the celebration effect use (every output wired AND every row
+   * passing), so the panel can never claim a solve the ticker refuses to count.
+   * Edits that keep the solve standing, like adding a part, leave it up.
    */
-  const solvedResult = solved && result.allPass ? solved.result : null
+  const solvedResult = solved && allDriven && result.allPass ? solved.result : null
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
   const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
@@ -261,6 +260,16 @@ export function LevelScreen({
         stopSolveTimer()
         setPulse(false)
       }
+      /*
+       * The old snapshot must go too: `solved` hanging around would flash the
+       * previous run's stars for the pulse duration the moment the player
+       * re-solves. The render-time gate on `solvedResult` below stays as the
+       * second line of defence. Clearing stale state in response to the board
+       * (an external input to this component) is the one legitimate use of
+       * setState-in-effect, so the heuristic is suppressed here.
+       */
+      // eslint-disable-next-line react/set-state-in-effect
+      if (solved) setSolved(null)
       return
     }
 
@@ -282,7 +291,7 @@ export function LevelScreen({
       setPulse(false)
       setSolved({ circuit: state.circuit, result: levelResult })
     }, SOLVE_PULSE_MS)
-  }, [allDriven, result, level, state.circuit, hintUsed, onSolved])
+  }, [allDriven, result, level, state.circuit, hintUsed, onSolved, solved])
 
   /* Keep the rejection note visible long enough to read, then get out of the way. */
   useEffect(() => {
@@ -501,9 +510,10 @@ export function LevelScreen({
   const total = result.rows.length
   const next = nextLevel(level.id)
   /*
-   * Gates and chips are different parts, so they are counted apart. The same
-   * phrasing drives the header's live ticker and the solved panel, so the two
-   * can never disagree about the board.
+   * Gates and chips are different parts, so they are counted apart. The header
+   * ticker reads the live board and the solved panel reads the snapshot taken
+   * at solve time; both are phrased by the same function, so the wording can
+   * never diverge between them.
    */
   const solvedCircuit = solved?.circuit ?? state.circuit
   const livePartsLabel = partsLabelFor(state.circuit)

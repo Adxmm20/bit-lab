@@ -5,17 +5,22 @@ import { resolve } from 'node:path'
 
 /*
  * Colour is a token, so contrast is a property of tokens.css, not of any one
- * screen. This file re-reads the light `:root` block and checks the pairs the
- * UI actually paints: dim ink on the page background and on the white surface
- * cards. The dark variant is measured separately once it gains a failing pair.
+ * screen. This file re-reads both theme blocks and checks the pairs the UI
+ * actually paints: dim ink carries the level brief, hints and the floating-pin
+ * note, so it must clear WCAG AA on the bench, the board and the surface cards
+ * in both themes.
  */
 
-/** The light `:root` block, before the dark media query redefines anything. */
-function lightRoot(): string {
+/** The Nth `:root` block's body: 0 is the light theme, 1 the dark variant. */
+function rootBlock(index: number): string {
   const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
-  const rootStart = css.indexOf('{', css.indexOf(':root'))
-  const rootEnd = css.indexOf('}', rootStart)
-  return css.slice(rootStart + 1, rootEnd)
+  let cursor = -1
+  for (let i = 0; i <= index; i++) {
+    cursor = css.indexOf(':root', cursor + 1)
+    if (cursor === -1) throw new Error(`tokens.css has no :root block #${index}`)
+  }
+  const start = css.indexOf('{', cursor)
+  return css.slice(start + 1, css.indexOf('}', start))
 }
 
 function token(block: string, name: string): string {
@@ -40,16 +45,18 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05)
 }
 
-describe('light-theme token contrast (WCAG AA)', () => {
-  it('keeps dim ink readable on the page background', () => {
-    const root = lightRoot()
-    expect(contrast(token(root, 'lab-ink-dim'), token(root, 'lab-bg'))).toBeGreaterThanOrEqual(4.5)
-  })
-
-  it('keeps dim ink readable on the white surface cards', () => {
-    const root = lightRoot()
-    expect(contrast(token(root, 'lab-ink-dim'), token(root, 'lab-surface'))).toBeGreaterThanOrEqual(
-      4.5,
-    )
-  })
+describe('dim-ink token contrast (WCAG AA)', () => {
+  for (const [theme, index] of [
+    ['light', 0],
+    ['dark', 1],
+  ] as const) {
+    it(`keeps dim ink readable in the ${theme} theme on every surface it paints`, () => {
+      const root = rootBlock(index)
+      for (const surface of ['lab-bg', 'lab-board', 'lab-surface']) {
+        expect(contrast(token(root, 'lab-ink-dim'), token(root, surface))).toBeGreaterThanOrEqual(
+          4.5,
+        )
+      }
+    })
+  }
 })

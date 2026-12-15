@@ -435,6 +435,73 @@ describe('LevelScreen', () => {
     expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
   })
 
+  it('does not flash the old solved panel while a re-solve is still pulsing', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l1} />)
+
+    await buildDirectWire(user)
+    await screen.findByLabelText('Level solved')
+
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+    await buildDirectWire(user)
+
+    /* The re-solve is pulsing; the old run's panel must not be back yet. */
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
+
+    await screen.findByLabelText('Level solved')
+  })
+
+  it('takes the panel down even when the spec passes with the output unwired', async () => {
+    /*
+     * A level whose bulb is always off, solved with A AND NOT A. Once the wire
+     * into the bulb is undone, the unwired bulb reads 0 — so every raw row
+     * "passes" — but the ticker correctly refuses to count it. The panel must
+     * agree with the ticker, not with the raw rows.
+     */
+    const alwaysOff: Level = {
+      ...l2,
+      id: 'always-off-fixture',
+      spec: { inputs: ['A'], outputs: ['Z'], rows: [{ in: [0], out: [0] }, { in: [1], out: [0] }] },
+      palette: ['NOT', 'AND'],
+      reference: {
+        nodes: [
+          { id: 'a', kind: 'input', label: 'A', x: 48, y: 120 },
+          { id: 'n', kind: 'gate', gate: 'NOT', x: 200, y: 60 },
+          { id: 'd', kind: 'gate', gate: 'AND', x: 340, y: 120 },
+          { id: 'z', kind: 'output', label: 'Z', x: 560, y: 120 },
+        ],
+        wires: [
+          { from: { node: 'a', pin: 0 }, to: { node: 'n', pin: 0 } },
+          { from: { node: 'a', pin: 0 }, to: { node: 'd', pin: 0 } },
+          { from: { node: 'n', pin: 0 }, to: { node: 'd', pin: 1 } },
+          { from: { node: 'd', pin: 0 }, to: { node: 'z', pin: 0 } },
+        ],
+      },
+    }
+    const user = userEvent.setup()
+    render(<LevelScreen level={alwaysOff} />)
+
+    await buildReference(user, alwaysOff)
+    await screen.findByLabelText('Level solved')
+
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
+    expect(screen.getByText('0/2 cases')).toBeInTheDocument()
+  })
+
+  it('names every floating gate input when two of a kind are on the bench', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    await user.click(screen.getByTestId('palette-NOT'))
+
+    expect(screen.getByTestId('floating-note')).toHaveTextContent(
+      "The first NOT gate's input and the second NOT gate's input have no wires yet, so they read 0.",
+    )
+  })
+
   it('keeps the solved panel after the player edits the board again', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)

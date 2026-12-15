@@ -9,7 +9,12 @@ type PartsTickerProps = {
 /**
  * The `n parts · par p` readout in the level header. Par was once visible only
  * after the solve, which left the player building blind against the star
- * criteria; this is the same number, live.
+ * criteria; this is the same number, live. Over budget the count turns the
+ * fail colour, so the player knows the par star is gone before they solve.
+ *
+ * Deliberately not an aria-live region, unlike its neighbour the case ticker:
+ * this is a goal readout, not a status, and announcing it on every placement
+ * would drown out the announcements that matter.
  */
 export function PartsTicker({ count, label, par }: PartsTickerProps) {
   const over = count > par
