@@ -153,7 +153,7 @@ export function SpecTable({ rows, outputs, inputs, resolved }: SpecTableProps) {
     width: '100%',
     borderCollapse: 'collapse' as const,
     fontFamily: 'var(--lab-font-mono)',
-    fontSize: dense ? 11 : 13,
+    fontSize: dense ? 13 : 15,
     color: 'var(--lab-ink)',
   }
 
@@ -288,10 +288,10 @@ export function SpecTable({ rows, outputs, inputs, resolved }: SpecTableProps) {
 function headCell(dense: boolean): CSSProperties {
   return {
     textAlign: 'left',
-    padding: dense ? '6px 3px' : '6px 8px',
+    padding: dense ? '6px 2px' : '6px 8px',
     fontWeight: 600,
     color: 'var(--lab-ink-dim)',
-    fontSize: dense ? 10 : 12,
+    fontSize: dense ? 12 : 14,
     textTransform: 'uppercase',
     letterSpacing: dense ? '0.02em' : '0.08em',
   }
@@ -299,7 +299,7 @@ function headCell(dense: boolean): CSSProperties {
 
 function bodyCell(dense: boolean): CSSProperties {
   return {
-    padding: dense ? '6px 3px' : '6px 8px',
+    padding: dense ? '6px 2px' : '6px 8px',
     whiteSpace: 'nowrap',
   }
 }
@@ -307,7 +307,7 @@ function bodyCell(dense: boolean): CSSProperties {
 /** A tiny name above a value, so the one-row pager is readable on its own. */
 const cellLabel: CSSProperties = {
   display: 'block',
-  fontSize: 10,
+  fontSize: 12,
   lineHeight: 1.1,
   color: 'var(--lab-ink-dim)',
   letterSpacing: '0.08em',

@@ -646,7 +646,7 @@ export function LevelScreen({
       {armed ? (
         <p
           role="status"
-          style={{ margin: '8px 0 0', color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)', fontSize: 13 }}
+          style={{ margin: '8px 0 0', color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)', fontSize: 15 }}
         >
           {armed.kind === 'gate'
             ? `Tap the bench to place the ${armed.gate} gate.`
@@ -694,7 +694,7 @@ export function LevelScreen({
             gap: 'var(--lab-space-3)',
           }}
         >
-          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Solved!</h2>
+          <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Solved!</h2>
           <StarRating stars={solvedResult.stars} />
         </div>
 
@@ -822,7 +822,7 @@ export function LevelScreen({
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>
+          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>
             {`Level ${level.number}: ${level.title}`}
           </h1>
           <p style={{ margin: '4px 0 0', color: 'var(--lab-ink-dim)' }}>{level.brief}</p>

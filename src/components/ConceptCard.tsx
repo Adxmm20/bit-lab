@@ -33,7 +33,7 @@ export function ConceptCard({ name, body }: ConceptCardProps) {
       <h2
         style={{
           margin: '0 0 var(--lab-space-2)',
-          fontSize: 18,
+          fontSize: 20,
           fontWeight: 700,
           color: 'var(--lab-accent)',
         }}

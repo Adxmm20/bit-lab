@@ -96,7 +96,7 @@ export function LevelMap({
             gap: 'var(--lab-space-3)',
           }}
         >
-          <h1 style={{ margin: 0, fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em' }}>
+          <h1 style={{ margin: 0, fontSize: 34, fontWeight: 800, letterSpacing: '-0.02em' }}>
             Choose a level
           </h1>
           <p style={scoreLine}>
@@ -127,7 +127,7 @@ export function LevelMap({
                 id={`chapter-${chapter.key}`}
                 style={{
                   margin: 0,
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: 700,
                   letterSpacing: '0.14em',
                   textTransform: 'uppercase',
@@ -137,7 +137,7 @@ export function LevelMap({
               >
                 {chapter.label}
               </h2>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--lab-ink-dim)' }}>
+              <p style={{ margin: 0, fontSize: 16, color: 'var(--lab-ink-dim)' }}>
                 {chapter.blurb}
               </p>
               {levels.length === 0 && chapter.key !== 'bonus' ? (
@@ -201,7 +201,7 @@ function LevelTile({ level, progress, onOpen, nextUp }: LevelTileProps) {
         {unlocked ? null : <span style={lockPill}>Locked</span>}
       </span>
 
-      <span style={{ fontSize: 17, fontWeight: 700, lineHeight: 1.25 }}>{level.title}</span>
+      <span style={{ fontSize: 19, fontWeight: 700, lineHeight: 1.25 }}>{level.title}</span>
 
       {stars > 0 ? (
         <StarRating stars={stars} label={`${stars} stars`} />
@@ -230,10 +230,10 @@ function SandboxTile({ progress, onOpen }: { progress: Progress; onOpen?: () => 
       }}
     >
       <span style={tileTopLine}>
-        <span style={{ fontSize: 17, fontWeight: 700 }}>Sandbox</span>
+        <span style={{ fontSize: 19, fontWeight: 700 }}>Sandbox</span>
         {unlocked ? <span style={freePill}>Free build</span> : <span style={lockPill}>Locked</span>}
       </span>
-      <span style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--lab-ink-dim)' }}>
+      <span style={{ fontSize: 16, lineHeight: 1.45, color: 'var(--lab-ink-dim)' }}>
         {unlocked
           ? 'Every gate, no score. Try anything.'
           : 'Solve the four-bit adder first.'}
@@ -245,7 +245,7 @@ function SandboxTile({ progress, onOpen }: { progress: Progress; onOpen?: () => 
 const scoreLine = {
   margin: 0,
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 13,
+  fontSize: 15,
   color: 'var(--lab-ink-dim)',
 }
 
@@ -258,7 +258,7 @@ const backButton = {
   WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink-dim)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 13,
+  fontSize: 15,
   fontWeight: 700,
   cursor: 'pointer',
 }
@@ -270,7 +270,7 @@ const comingSoon = {
   border: '1px dashed var(--lab-line)',
   color: 'var(--lab-ink-dim)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 11,
+  fontSize: 13,
   letterSpacing: '0.04em',
 }
 
@@ -332,7 +332,7 @@ const levelNumber = {
   borderRadius: '50%',
   border: '1px solid var(--lab-line-strong)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 12,
+  fontSize: 14,
   fontWeight: 700,
   color: 'var(--lab-ink-dim)',
 }
@@ -344,7 +344,7 @@ const nextPill = {
   background: 'var(--lab-accent)',
   color: 'var(--lab-accent-ink)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 11,
+  fontSize: 13,
   fontWeight: 700,
   letterSpacing: '0.04em',
   textTransform: 'uppercase' as const,
@@ -357,7 +357,7 @@ const lockPill = {
   border: '1px solid var(--lab-line)',
   color: 'var(--lab-ink-dim)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 11,
+  fontSize: 13,
   fontWeight: 700,
   letterSpacing: '0.04em',
   textTransform: 'uppercase' as const,
@@ -370,14 +370,14 @@ const freePill = {
   border: '1px solid var(--lab-accent)',
   color: 'var(--lab-accent)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 11,
+  fontSize: 13,
   fontWeight: 700,
   letterSpacing: '0.04em',
   textTransform: 'uppercase' as const,
 }
 
 const emptyStars = {
-  fontSize: 18,
+  fontSize: 20,
   lineHeight: 1,
   color: 'var(--lab-line-strong)',
   letterSpacing: '0.08em',

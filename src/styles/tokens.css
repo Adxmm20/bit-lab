@@ -295,7 +295,7 @@
   -webkit-backdrop-filter: var(--lab-blur);
   color: var(--lab-ink-dim);
   font-family: var(--lab-font-mono);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1;
   cursor: help;

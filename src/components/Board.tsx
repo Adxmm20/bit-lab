@@ -1496,7 +1496,7 @@ export function Board({
             padding: '6px 10px 8px',
             color: 'var(--lab-ink-dim)',
             fontFamily: 'var(--lab-font-mono)',
-            fontSize: 12,
+            fontSize: 14,
             borderTop: '1px solid var(--lab-line)',
           }}
         >

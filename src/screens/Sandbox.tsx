@@ -204,7 +204,7 @@ export function Sandbox({ onBack, theme, onToggleTheme }: SandboxProps) {
         }}
       >
         <div>
-          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Sandbox</h1>
+          <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>Sandbox</h1>
           <p style={{ margin: '4px 0 0', color: 'var(--lab-ink-dim)' }}>
             Nothing to solve here. Place any gate, flip the switches and see what happens.
             Nothing you build is scored or saved.
