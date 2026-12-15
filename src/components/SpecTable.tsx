@@ -320,7 +320,7 @@ const pagerButton: CSSProperties = {
   padding: '8px 12px',
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-line-strong)',
-  /* Glass with the amber rim on hover via .lab-rim. */
+  /* Glass with the rim glow on hover via .lab-rim. */
   background: 'var(--lab-glass)',
   backdropFilter: 'var(--lab-blur)',
   WebkitBackdropFilter: 'var(--lab-blur)',

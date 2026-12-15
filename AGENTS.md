@@ -94,13 +94,15 @@ the place complexity accumulates; prefer extracting from it over adding to it.
    a light-glass variant, switched by the sun/moon toggle in the top-right
    corner (persisted in `bit-lab-theme`; no stored choice follows the OS).
    Surfaces are translucent glass (`--lab-glass`, 12px frosted blur,
-   ultra-thin borders). Interactive elements carry the **Amber Rim Glow** —
-   a thin warm line along the top edge plus a soft downward bleed — strictly
-   on hover, focus and active/selected states, never at rest. Inactive text
-   is muted grey (`--lab-ink-dim`), active text is full ink. On the board,
-   the amber *fill*-and-halo still means live/on; the rim and the fill never
-   share a shape. The SVG board cannot blur, so parts keep solid fills
-   (`--lab-surface`) while HTML chrome gets true glass.
+   ultra-thin borders). Interactive elements carry the **Rim Glow** — a thin
+   teal line along the top edge plus a soft downward bleed — strictly on
+   hover, focus and active/selected states, never at rest. **Teal is the
+   accent** (actions, selected borders, focus ring, the wire in hand);
+   **amber means live/on only** — lit bulbs, live wires, switches, display
+   segments. Inactive text is muted grey (`--lab-ink-dim`), active text is
+   full ink. The rim and the live fill never share a shape. The SVG board
+   cannot blur, so parts keep solid fills (`--lab-surface`) while HTML chrome
+   gets true glass.
 
 ---
 

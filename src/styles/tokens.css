@@ -1,18 +1,18 @@
 /*
  * Design tokens for the lab.
  *
- * Two themes, one language: dark-mode glassmorphism with an amber rim glow
+ * Two themes, one language: dark-mode glassmorphism with a teal rim glow
  * for interactive states, and a light-glass variant of the same rules.
  * Surfaces are translucent charcoal (dark) or translucent white (light)
  * with a 12px frosted blur and ultra-thin borders; interactive elements
- * carry the Amber Rim Glow — a thin warm line along the top edge plus a
- * soft downward bleed — strictly on hover, focus, and active/selected
- * states, never at rest. Inactive text is muted grey; active text is the
- * theme's full ink.
+ * carry the Rim Glow — a thin line along the top edge plus a soft downward
+ * bleed — strictly on hover, focus, and active/selected states, never at
+ * rest. Inactive text is muted grey; active text is the theme's full ink.
  *
- * On the board itself the amber fill-and-halo still means live/on (lit
- * bulbs, live wires). The two ambers never share a shape: the rim is a
- * top-edge line on HTML chrome, the live signal is a fill on a part.
+ * Teal is the accent (actions, selections, focus, the wire in hand). Amber
+ * means live/on and only live/on: lit bulbs, live wires, switches, display
+ * segments. On the board that amber fill-and-halo is the live signal; the
+ * rim and the fill never share a shape.
  *
  * Components must reach for these variables instead of hard-coding hex.
  * The board's SVG parts keep solid fills (SVG has no backdrop-filter);
@@ -38,9 +38,10 @@
   --lab-ink: #3f3a33;
   --lab-ink-dim: #6b6357;
 
-  /* Signal. Amber is the accent: the rim glow, the focus ring, the live
-     board signals. Actions are no longer teal — active is the rim. */
-  --lab-accent: #b45309;
+  /* Signal. Teal is the accent: the rim glow, the focus ring, the wire in
+     hand. Amber means live/on — lit bulbs, live wires, switches, display
+     segments — and nothing else. */
+  --lab-accent: #0f766e;
   --lab-accent-ink: #ffffff;
   --lab-bulb-on: #f59e0b;
   --lab-bulb-off: #d6cfbe;
@@ -49,11 +50,12 @@
   --lab-fail: #b91c1c;
   --lab-fail-tint: rgba(185, 28, 28, 0.14);
 
-  /* The Amber Rim Glow: identical in both themes. The rim is a gradient
-     line along the very top edge; the bleed is a soft glow projected
-     slightly downward into the surface. */
-  --lab-rim: linear-gradient(90deg, transparent, #fbbf24, transparent);
-  --lab-rim-bleed: radial-gradient(ellipse at top, rgba(251, 191, 36, 0.15), transparent 70%);
+  /* The Rim Glow: identical in both themes. The rim is a gradient line along
+     the very top edge; the bleed is a soft glow projected slightly downward
+     into the surface. Both follow the accent, so teal at rest means teal
+     aglow. */
+  --lab-rim: linear-gradient(90deg, transparent, #0f766e, transparent);
+  --lab-rim-bleed: radial-gradient(ellipse at top, rgba(15, 118, 110, 0.15), transparent 70%);
 
   /* Parts sit on the bench: a soft shadow makes them read as objects. */
   --lab-part-shadow: drop-shadow(0 2px 3px rgba(60, 50, 30, 0.18));
@@ -62,9 +64,9 @@
   /* The phone palette sheet, lifting off the bottom of the viewport. */
   --lab-sheet-shadow: 0 -6px 18px -12px rgba(60, 50, 30, 0.45);
 
-  /* Pin halos: grey advertises a valid target, amber marks the wire in hand. */
+  /* Pin halos: grey advertises a valid target, teal marks the wire in hand. */
   --lab-halo-grey: rgba(168, 160, 140, 0.32);
-  --lab-halo-accent: rgba(180, 83, 9, 0.2);
+  --lab-halo-accent: rgba(15, 118, 110, 0.22);
 
   /* Type */
   --lab-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -102,8 +104,10 @@
   --lab-ink: #ffffff;
   --lab-ink-dim: #8e92a4;
 
-  --lab-accent: #fbbf24;
-  --lab-accent-ink: #201803;
+  /* Teal is the accent in the dark too: the rim glow, focus ring, wire in
+     hand. Amber stays reserved for live/on (bulbs, wires, switches). */
+  --lab-accent: #2dd4bf;
+  --lab-accent-ink: #06231f;
   --lab-bulb-on: #fbbf24;
   --lab-bulb-off: #2e3a52;
   --lab-bulb-glow: rgba(251, 191, 36, 0.4);
@@ -111,13 +115,18 @@
   --lab-fail: #f87171;
   --lab-fail-tint: rgba(248, 113, 113, 0.16);
 
-  /* No shadow in the dark: the lighter outline does that job instead. */
+  /* The Rim Glow follows the accent, as in the light theme. */
+  --lab-rim: linear-gradient(90deg, transparent, #2dd4bf, transparent);
+  --lab-rim-bleed: radial-gradient(ellipse at top, rgba(45, 212, 191, 0.15), transparent 70%);
+
+  /* No shadow in the dark: the lighter outline does that job instead. The
+     in-hand lift glow is teal — a held part is an accent, not a live signal. */
   --lab-part-shadow: none;
-  --lab-part-lift: drop-shadow(0 0 6px rgba(251, 191, 36, 0.35));
+  --lab-part-lift: drop-shadow(0 0 6px rgba(45, 212, 191, 0.35));
   --lab-sheet-shadow: 0 -6px 18px -12px rgba(0, 0, 0, 0.55);
 
   --lab-halo-grey: rgba(142, 146, 164, 0.28);
-  --lab-halo-accent: rgba(251, 191, 36, 0.22);
+  --lab-halo-accent: rgba(45, 212, 191, 0.24);
 }
 
 /*
@@ -143,8 +152,8 @@
     --lab-ink: #ffffff;
     --lab-ink-dim: #8e92a4;
 
-    --lab-accent: #fbbf24;
-    --lab-accent-ink: #201803;
+    --lab-accent: #2dd4bf;
+    --lab-accent-ink: #06231f;
     --lab-bulb-on: #fbbf24;
     --lab-bulb-off: #2e3a52;
     --lab-bulb-glow: rgba(251, 191, 36, 0.4);
@@ -152,18 +161,21 @@
     --lab-fail: #f87171;
     --lab-fail-tint: rgba(248, 113, 113, 0.16);
 
+    --lab-rim: linear-gradient(90deg, transparent, #2dd4bf, transparent);
+    --lab-rim-bleed: radial-gradient(ellipse at top, rgba(45, 212, 191, 0.15), transparent 70%);
+
     --lab-part-shadow: none;
-    --lab-part-lift: drop-shadow(0 0 6px rgba(251, 191, 36, 0.35));
+    --lab-part-lift: drop-shadow(0 0 6px rgba(45, 212, 191, 0.35));
     --lab-sheet-shadow: 0 -6px 18px -12px rgba(0, 0, 0, 0.55);
 
     --lab-halo-grey: rgba(142, 146, 164, 0.28);
-    --lab-halo-accent: rgba(251, 191, 36, 0.22);
+    --lab-halo-accent: rgba(45, 212, 191, 0.24);
   }
 }
 
 /*
- * The Amber Rim Glow. Add `lab-rim` to any interactive element: at rest it
- * draws nothing; on hover, keyboard focus, or an active/selected state
+ * The Rim Glow. Add `lab-rim` to any interactive element: at rest it draws
+ * nothing; on hover, keyboard focus, or an active/selected state
  * (aria-pressed / aria-expanded) the top edge lights and a soft glow bleeds
  * down into the surface, both easing in over 200ms. Active text also lifts
  * to the theme's full ink — the !important is needed because these controls
@@ -228,6 +240,58 @@
 .lab-rim[aria-expanded='true'],
 .lab-rim[data-active='true'] {
   color: var(--lab-ink) !important;
+}
+
+/*
+ * The ? on a palette gate: a small badge pinned over the gate button's
+ * top-right corner. It is a sibling of the button in the DOM (a button
+ * cannot nest a button, and a pointerdown on a gate button begins a
+ * drag-to-place, which an explanation must never start), drawn on top of
+ * it. The ::before widens the hit area to the 44px touch minimum without
+ * growing the visible badge.
+ */
+.lab-gate-info {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--lab-line-strong);
+  border-radius: 999px;
+  background: var(--lab-glass);
+  backdrop-filter: var(--lab-blur);
+  -webkit-backdrop-filter: var(--lab-blur);
+  color: var(--lab-ink-dim);
+  font-family: var(--lab-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: help;
+  user-select: none;
+  transition: color 200ms ease, border-color 200ms ease;
+}
+
+/* Resting ? is muted; the hovered or focused ? goes accent — like the rim. */
+.lab-gate-info:hover,
+.lab-gate-info:focus-visible {
+  color: var(--lab-accent);
+  border-color: var(--lab-accent);
+}
+
+/* The hit area is larger than the drawn badge (44px touch minimum). */
+.lab-gate-info::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+@media (pointer: coarse) {
+  .lab-gate-info::before {
+    inset: -13px;
+  }
 }
 
 /*

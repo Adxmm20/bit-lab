@@ -133,4 +133,71 @@ describe('Palette', () => {
     fireEvent.click(screen.getByTestId('palette-info-NOR'))
     expect(screen.getByTestId('gate-info')).toHaveTextContent('NOR')
   })
+
+  it('hovering the ? shows the explanation; moving the mouse away hides it', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+
+    fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+
+    fireEvent.mouseLeave(screen.getByTestId('palette-info-AND'))
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+    expect(place).not.toHaveBeenCalled()
+  })
+
+  it('pressing the ? never begins a drag of the gate it sits on', () => {
+    const drag = vi.fn()
+    render(<Palette gates={['AND']} onPlace={place} onDragGate={drag} orientation="column" />)
+
+    fireEvent.pointerDown(screen.getByTestId('palette-info-AND'), { button: 0 })
+
+    expect(drag).not.toHaveBeenCalled()
+    expect(place).not.toHaveBeenCalled()
+  })
+
+  it('a pinned card survives the mouse leaving; pressing ? again closes it', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+    const badge = screen.getByTestId('palette-info-AND')
+
+    fireEvent.click(badge)
+    fireEvent.mouseLeave(badge)
+    expect(screen.getByTestId('gate-info')).toBeInTheDocument()
+
+    fireEvent.click(badge)
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+  })
+
+  it('focusing the ? shows the explanation for keyboard users; blurring hides it', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+    const badge = screen.getByTestId('palette-info-AND')
+
+    fireEvent.focus(badge)
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+
+    fireEvent.blur(badge)
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+  })
+
+  it('the desktop explanation overlays the palette instead of pushing it apart', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+
+    fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
+
+    expect(screen.getByTestId('gate-info').style.position).toBe('absolute')
+  })
+
+  it('the touch layout ignores hover: a tap must pin, not flash', () => {
+    /* In the touch row the card takes its place in the flow, so showing it
+       before the click would move the badge out from under the finger and
+       swallow the tap — the card would flash and vanish. Hover is a desktop
+       affordance there; only a press pins it. */
+    render(<Palette gates={['AND']} onPlace={place} />)
+
+    fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
+    fireEvent.focus(screen.getByTestId('palette-info-AND'))
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+  })
 })

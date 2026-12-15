@@ -143,8 +143,8 @@ const gateChip = {
 }
 
 /*
- * Glass buttons: the primary carries a warm border, the secondary a plain
- * thin one; the amber rim (from .lab-rim, on hover) does the lighting.
+ * Glass buttons: the primary carries an accent border, the secondary a plain
+ * thin one; the rim glow (from .lab-rim, on hover) does the lighting.
  */
 const primaryButton = {
   padding: '12px 32px',
