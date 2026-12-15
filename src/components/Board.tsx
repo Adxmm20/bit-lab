@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError } from '../game/board'
+import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError, sameWire } from '../game/board'
 import { clampToBoardGrid, nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
 import type { Point } from '../game/geometry'
 import { edgeScrollVelocity, findScrollContainer } from '../game/edgeScroll'
 import type { EdgeRect } from '../game/edgeScroll'
 import { gateInputCount } from '../engine/gates'
 import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, Wire, ChipMap } from '../engine/types'
-import { pinKey } from '../engine/graph'
 import type { Level } from '../game/levels/types'
 import { getLevel } from '../game/levels'
 import { chipPinNames } from '../game/chips'
@@ -1175,8 +1174,7 @@ export function Board({
           const selected =
             state.selectedWire !== null &&
             state.selectedWire !== undefined &&
-            pinKey(state.selectedWire.from) === pinKey(wire.from) &&
-            pinKey(state.selectedWire.to) === pinKey(wire.to)
+            sameWire(state.selectedWire, wire)
           return (
             <WirePath
               key={i}

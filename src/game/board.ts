@@ -31,7 +31,7 @@ export type BoardAction =
   | { type: 'RESET'; circuit: Circuit }
 
 /** A wire's identity: its two pins. Two wires are the same wire iff both match. */
-function sameWire(a: Wire, b: Wire): boolean {
+export function sameWire(a: Wire, b: Wire): boolean {
   return pinKey(a.from) === pinKey(b.from) && pinKey(a.to) === pinKey(b.to)
 }
 

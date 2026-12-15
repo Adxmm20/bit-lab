@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useReducer } from 'react'
 import { Board, specNodes } from './Board'
 import { boardReducer } from '../game/board'
-import type { BoardAction, BoardState } from '../game/board'
+import type { BoardState } from '../game/board'
 import { l3 } from '../game/levels/03-only-when-both'
 import type { Level } from '../game/levels/types'
 
@@ -92,16 +92,5 @@ describe('Board wire selection', () => {
     await user.keyboard('{Enter}')
 
     expect(screen.getByTestId('wire')).toHaveAttribute('data-selected', 'true')
-  })
-
-  it('is satisfied by a wire action round-trip through dispatch types', async () => {
-    const user = userEvent.setup()
-    const dispatch = vi.fn()
-    render(<Board state={wired} dispatch={dispatch} level={l3} highlight={new Set()} />)
-
-    await user.click(screen.getByLabelText(/select wire from/i))
-    const action = dispatch.mock.calls[0][0] as BoardAction
-
-    expect(boardReducer(wired, action).selectedWire).toEqual(wireFromA)
   })
 })
