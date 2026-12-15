@@ -20,8 +20,9 @@ export const l7: Level = {
     }),
   },
   palette: ['NOT', 'AND', 'OR', 'XOR'],
+  paletteNote: 'Every gate takes two inputs. Three signals? Chain two gates.',
   par: 5,
-  hint: 'Add two of the three first, exactly as you did in the half adder. That gives you a sum and a carry. Now add the third bit to that sum. You will have two carries — what should happen to them?',
+  hint: 'There is no three-input gate — every gate takes exactly two inputs. Add two of the three first, exactly as you did in the half adder. That gives you a sum and a carry. Now add the third bit to that sum. You will have two carries — what should happen to them?',
   concept: {
     name: 'Full Adder',
     body: 'A full adder takes a carry in as well as two bits, so it can be chained. S is the sum, Cout is what carries to the next column. Two half adders and one OR gate make one full adder — which is exactly what you just built. Next level, you will use it as a single part.',

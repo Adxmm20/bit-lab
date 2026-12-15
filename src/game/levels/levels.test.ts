@@ -48,6 +48,26 @@ it('level 8 covers all 256 combinations', () => {
 it('levels are numbered 1..n in order', () => {
   LEVELS.forEach((l, i) => expect(l.number).toBe(i + 1));
 });
+
+/*
+ * A playtester looked for a three-input gate, found none, and concluded the
+ * puzzle was impossible. The composition levels must say the rule out loud:
+ * both in the always-visible palette note (levels with three inputs to merge)
+ * and as the first sentence of their tier-1 hint (levels 5 and 7, where the
+ * three-way merge is the whole puzzle).
+ */
+it('the three-input levels carry a palette note stating the two-input rule', () => {
+  const noted = LEVELS.filter(l => l.paletteNote !== undefined).map(l => l.id);
+  expect(noted).toEqual(['majority-rules', 'full-adder', 'show-the-answer']);
+  for (const id of noted) {
+    expect(getLevel(id)!.paletteNote).toMatch(/two inputs/);
+  }
+});
+it('the composition levels open their hint with the two-input rule', () => {
+  for (const id of ['majority-rules', 'full-adder']) {
+    expect(getLevel(id)!.hint).toMatch(/^There is no three-input gate/);
+  }
+});
 it('the bonus level is optional and comes last', () => {
   const last = LEVELS[LEVELS.length - 1];
   expect(last.id).toBe('show-the-answer');

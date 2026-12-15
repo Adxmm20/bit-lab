@@ -13,6 +13,13 @@ export type Level = {
   brief: string;
   spec: Spec;
   palette: GateKind[];
+  /**
+   * A line shown under the palette buttons, stating a rule of the parts (not
+   * the puzzle's answer). Used on levels whose three inputs must be merged
+   * through two-input gates — a playtester hunted for a three-input gate and
+   * gave up, so the rule is said out loud there.
+   */
+  paletteNote?: string;
   chips?: string[];
   par: number;
   hint: string;

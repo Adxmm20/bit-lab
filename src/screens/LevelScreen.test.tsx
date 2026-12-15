@@ -422,6 +422,12 @@ describe('LevelScreen', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the two-input rule beside the palette on a three-input level', () => {
+    render(<LevelScreen level={l7} />)
+
+    expect(screen.getByTestId('palette-note')).toHaveTextContent(/two inputs/)
+  })
+
   it('takes the solved panel away when an edit un-solves the board', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l1} />)

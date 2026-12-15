@@ -13,6 +13,13 @@ type PaletteProps = {
   orientation?: 'row' | 'column'
   /** The palette item currently armed for tap-to-place, if any. */
   armed?: string | null
+  /**
+   * A line under the buttons stating a rule of the parts (e.g. the two-input
+   * rule on levels that merge three signals). Not a hint: it is always
+   * visible, because the misconception it corrects — hunting for a
+   * three-input gate that does not exist — forms before anyone clicks Hint.
+   */
+  note?: string
 }
 
 const baseButton: CSSProperties = {
@@ -44,6 +51,7 @@ export function Palette({
   onPlaceChip,
   orientation = 'row',
   armed,
+  note,
 }: PaletteProps) {
   const column = orientation === 'column'
 
@@ -54,6 +62,7 @@ export function Palette({
       style={{
         display: 'flex',
         flexDirection: column ? 'column' : 'row',
+        flexWrap: column ? 'nowrap' : 'wrap',
         alignItems: column ? 'stretch' : 'center',
         gap: 8,
         padding: 12,
@@ -82,14 +91,20 @@ export function Palette({
           style={{
             display: 'flex',
             flexDirection: column ? 'column' : 'row',
+            flexWrap: column ? 'nowrap' : 'wrap',
             alignItems: column ? 'stretch' : 'center',
             gap: 8,
-            marginLeft: column ? 0 : 4,
-            marginTop: column ? 4 : 0,
-            paddingLeft: column ? 0 : 12,
-            paddingTop: column ? 12 : 0,
-            borderLeft: column ? 'none' : '1px solid var(--lab-line-strong)',
-            borderTop: column ? '1px solid var(--lab-line-strong)' : 'none',
+            /*
+             * In the wrapped touch layout the chips take their own line, so
+             * they are divided from the gates with a top rule — a left rule
+             * would read as a stray tick with nothing beside it.
+             */
+            flex: column ? 'none' : '1 0 100%',
+            marginLeft: 0,
+            marginTop: 4,
+            paddingLeft: 0,
+            paddingTop: 12,
+            borderTop: '1px solid var(--lab-line-strong)',
           }}
         >
           {chips.map(chip => {
@@ -109,6 +124,22 @@ export function Palette({
             )
           })}
         </div>
+      ) : null}
+
+      {note ? (
+        <p
+          data-testid="palette-note"
+          style={{
+            margin: 0,
+            flex: column ? 'none' : '0 0 100%',
+            color: 'var(--lab-ink-dim)',
+            fontFamily: 'var(--lab-font-mono)',
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          {note}
+        </p>
       ) : null}
     </div>
   )
