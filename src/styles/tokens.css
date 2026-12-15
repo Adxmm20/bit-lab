@@ -569,6 +569,45 @@
   cursor: pointer;
 }
 
+/*
+ * Board zoom controls: a glass column pinned to the board's corner. The SVG
+ * board itself cannot blur, but HTML chrome over it can, so the buttons get
+ * the true glass treatment; the rim glow comes from .lab-rim on hover and
+ * focus only, per the colour language. Touch machines never see these —
+ * they pinch — so the 32px size never has to reach a 44px touch minimum.
+ */
+.lab-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lab-zoom-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--lab-line);
+  border-radius: 8px;
+  background: var(--lab-glass);
+  backdrop-filter: var(--lab-blur);
+  -webkit-backdrop-filter: var(--lab-blur);
+  color: var(--lab-ink);
+  cursor: pointer;
+}
+
+/* At the limit of the zoom the button is spent, not broken. */
+.lab-zoom-btn:disabled {
+  color: var(--lab-ink-dim);
+  opacity: 0.6;
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lab-bin {
     transition: none;

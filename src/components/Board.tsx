@@ -18,8 +18,10 @@ import { ChipShape } from './ChipShape'
 import { SevenSegment, SEGMENT_IDS, SEVEN_SEGMENT_H, SEVEN_SEGMENT_W } from './SevenSegment'
 import type { SegmentValues } from './SevenSegment'
 import { WirePath } from './WirePath'
+import { ZoomControls } from './ZoomControls'
 import { useViewport } from '../hooks/useViewport'
 import { useBoardIntro } from '../hooks/useBoardIntro'
+import { useBoardZoom } from '../hooks/useBoardZoom'
 import { focusBox } from '../game/intro'
 import type { Box, Area } from '../game/intro'
 
@@ -520,6 +522,20 @@ export function Board({
     restWidth: restingWidth,
   })
   const shrinkForIntro = introCamera.active && restingWidth !== undefined
+
+  /*
+   * The board's zoom, after the opening camera. The viewBox has two owners
+   * in sequence: the camera writes it directly while it plays, and this hook
+   * owns it afterwards, through React. That is why zoom is inert while the
+   * camera is active — the two writers must never fight — and why the
+   * handoff is seamless: at rest both show the same full box.
+   */
+  const zoom = useBoardZoom({
+    full: fullBox,
+    resetKey: level.id,
+    enabled: !introCamera.active,
+  })
+  const shownBox = zoom.box ?? fullBox
 
   /*
    * What glows right now. The opening owns the spotlight while it plays: every
@@ -1294,7 +1310,7 @@ export function Board({
     >
       <svg
         ref={svgRef}
-        viewBox={`${sx} ${sy} ${sw} ${sh}`}
+        viewBox={`${shownBox.x} ${shownBox.y} ${shownBox.w} ${shownBox.h}`}
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="group"
         aria-label="circuit board"
@@ -1523,6 +1539,21 @@ export function Board({
         <span className="lab-edge-fade" data-edge="top" />
         <span className="lab-edge-fade" data-edge="bottom" />
       </div>
+
+      {/*
+        Zoom controls, only where a precise pointer exists — a touch machine
+        pinches instead. Hidden while the opening camera plays, since zoom is
+        inert then and the camera is the star.
+      */}
+      {finePointer && !introCamera.active ? (
+        <ZoomControls
+          level={zoom.level}
+          zoomed={zoom.zoomed}
+          onZoomIn={() => zoom.zoomIn()}
+          onZoomOut={() => zoom.zoomOut()}
+          onReset={zoom.reset}
+        />
+      ) : null}
     </div>
   )
 }
