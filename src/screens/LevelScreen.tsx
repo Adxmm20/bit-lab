@@ -808,8 +808,8 @@ export function LevelScreen({
          * table column. 1600 lets a wide screen render the board at (or
          * near) its authored 1:1 scale — at the old 1280 cap a 1920
          * window still drew level 7 at 0.68x, parts shrunk to
-         * two-thirds. Narrower windows are unaffected: they never hit
-         * the cap.
+         * two-thirds. Windows under 1280 are unaffected; 1280-1600
+         * windows grow too, since they used to hit the old cap.
          */
         maxWidth: desktop ? 1600 : 960,
         margin: '0 auto',
