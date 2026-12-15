@@ -23,7 +23,7 @@ export type GateInfo = {
 const WORDS: Record<GateKind, string> = {
   NOT: 'Outputs the opposite of its one input: 1 becomes 0, and 0 becomes 1.',
   AND: 'Outputs 1 only when every input is 1. Any input at 0 makes the output 0.',
-  OR: 'Outputs 1 when at least one input is 1. Only every input at 0 gives 0.',
+  OR: 'Outputs 1 when at least one input is 1. Only when every input is 0 does it give 0.',
   XOR: 'Outputs 1 when exactly one input is 1 — one or the other, but not both.',
   NAND: 'Outputs 0 only when every input is 1: an AND gate with its answer flipped.',
   NOR: 'Outputs 1 only when every input is 0: an OR gate with its answer flipped.',

@@ -114,4 +114,23 @@ describe('Palette', () => {
 
     expect(place).toHaveBeenCalledWith('AND')
   })
+
+  it('gives every gate kind a ? — the sandbox palette shows all six', () => {
+    /* The sandbox offers NAND and NOR that no level does; if a kind loses
+       its explanation, its ? must vanish rather than render inert. */
+    render(
+      <Palette
+        gates={['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR']}
+        onPlace={place}
+        orientation="column"
+      />,
+    )
+
+    for (const kind of ['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR']) {
+      expect(screen.getByTestId(`palette-info-${kind}`)).toBeInTheDocument()
+    }
+
+    fireEvent.click(screen.getByTestId('palette-info-NOR'))
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('NOR')
+  })
 })
