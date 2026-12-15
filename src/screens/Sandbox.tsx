@@ -185,7 +185,9 @@ export function Sandbox({ onBack, theme, onToggleTheme }: SandboxProps) {
         flexDirection: 'column',
         gap: 'var(--lab-space-4)',
         width: '100%',
-        maxWidth: desktop ? 1280 : 960,
+        /* Matches the level screens: a wide monitor gets a full-size
+           sandbox board, not one shrunk to the old 1280 cap. */
+        maxWidth: desktop ? 1600 : 960,
         margin: '0 auto',
         padding: phone ? 'var(--lab-space-3)' : 'var(--lab-space-5)',
         textAlign: 'left',
