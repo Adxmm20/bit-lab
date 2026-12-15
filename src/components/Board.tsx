@@ -124,6 +124,33 @@ function svgPoint(svg: SVGSVGElement | null, clientX: number, clientY: number): 
 }
 
 /**
+ * A client-space distance in board units. The screen matrix is the zoom, so
+ * the closer the view the fewer board units a pixel is worth — a wheel tick
+ * must pan the same share of the screen at any magnification. Without a
+ * screen matrix (jsdom, or an SVG not laid out) client pixels are read as
+ * board units, so the gesture math stays testable.
+ */
+function boardDelta(svg: SVGSVGElement | null, dx: number, dy: number): Point {
+  if (svg && typeof svg.getScreenCTM === 'function') {
+    try {
+      const ctm = svg.getScreenCTM()
+      if (ctm) {
+        const inv = ctm.inverse()
+        const x = inv.a * dx + inv.c * dy
+        const y = inv.b * dx + inv.d * dy
+        /* A degenerate scale would fold the pan to nothing: read it raw. */
+        if (Number.isFinite(x) && Number.isFinite(y) && (inv.a !== 0 || inv.d !== 0)) {
+          return { x, y }
+        }
+      }
+    } catch {
+      /* falls through to the identity reading */
+    }
+  }
+  return { x: dx, y: dy }
+}
+
+/**
  * Whether a client-space point is inside an element. The bin is HTML beside the
  * SVG, so its rect is already in client coordinates and needs no board
  * transform: a scrolled or zoomed board cannot skew the test.
@@ -550,6 +577,8 @@ export function Board({
    */
   const zoomTo = zoom.zoomAt
   const zoomPan = zoom.panBy
+  /* Read by name in the gesture effects' deps: a boolean, so it flips rarely. */
+  const zoomed = zoom.zoomed
 
   /*
    * What glows right now. The opening owns the spotlight while it plays: every
@@ -610,6 +639,17 @@ export function Board({
   /* The pending pinch frame, when gestures are coalesced per frame. */
   const pinchFrame = useRef<number | null>(null)
   /*
+   * The single pointer that may pan the zoomed view. A candidate from the
+   * moment it lands; it activates only past the drag threshold, on a zoomed
+   * view, and when no part drag owns it.
+   */
+  const panRef = useRef<{
+    pointerId: number
+    start: Point
+    last: Point
+    active: boolean
+  } | null>(null)
+  /*
    * Where the palette drag's ghost sits: the part's top-left, already on the
    * grid so what the player sees is exactly where the part will land. Null
    * whenever the pointer is off the bench.
@@ -663,6 +703,29 @@ export function Board({
     const inBench = (p: Point) =>
       p.x >= 0 && p.y >= 0 && p.x <= level.board.w && p.y <= level.board.h
 
+    /*
+     * The bench is the SVG's own rectangle on screen. The affine map behind
+     * svgPoint stays valid beyond that rectangle, so a release just below
+     * the board — on a phone, the sticky palette sheet — can *map* into the
+     * bench, and the closer the zoom the more of it does: tapping a palette
+     * button would drop a phantom gate nobody dragged anywhere. A pointer
+     * outside the SVG is not over the bench, whatever the map says. A
+     * degenerate rectangle (not laid out, or jsdom) cannot gate anything:
+     * the coordinate test alone decides, as it always has.
+     */
+    const overBenchScreen = (clientX: number, clientY: number): boolean => {
+      const svg = svgRef.current
+      if (!svg || typeof svg.getBoundingClientRect !== 'function') return true
+      const rect = svg.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return true
+      return (
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom
+      )
+    }
+
     const onMove = (event: PointerEvent) => {
       if (!owns(event)) return
       /*
@@ -678,7 +741,9 @@ export function Board({
         cancelCallback.current?.()
         return
       }
-      const p = svgPoint(svgRef.current, event.clientX, event.clientY)
+      const p = overBenchScreen(event.clientX, event.clientY)
+        ? svgPoint(svgRef.current, event.clientX, event.clientY)
+        : null
       /* The ghost is the part centred on the pointer, snapped like a drop:
          the reducer snaps ADD_NODE, so ghost and landing agree. */
       setGhost(
@@ -694,7 +759,10 @@ export function Board({
 
     const finish = (event: PointerEvent, cancelled: boolean) => {
       setGhost(null)
-      const p = cancelled ? null : svgPoint(svgRef.current, event.clientX, event.clientY)
+      const p =
+        cancelled || !overBenchScreen(event.clientX, event.clientY)
+          ? null
+          : svgPoint(svgRef.current, event.clientX, event.clientY)
       if (p && inBench(p)) dropCallback.current?.(p)
       else cancelCallback.current?.()
     }
@@ -860,42 +928,59 @@ export function Board({
   /*
    * Ctrl+scroll zooms at the cursor — and a trackpad pinch, which Chromium
    * reports as a ctrl wheel, rides the same listener for free. A plain
-   * scroll is never claimed: it stays the page's. The listener is
-   * non-passive so the browser's own ctrl+wheel page zoom can be prevented,
-   * and it exists only where a fine pointer does, while the opening camera
-   * is not playing.
+   * scroll stays the page's, with one exception: while the view is zoomed
+   * the window is the whole bench's only visible slice, so the wheel pans
+   * it. The listener is non-passive so the browser's own ctrl+wheel page
+   * zoom (and, while zoomed, its scroll) can be prevented, and it exists
+   * only where a fine pointer does, while the opening camera is not
+   * playing.
    */
   useEffect(() => {
     const board = boardRef.current
     if (!board || !finePointer || introCamera.active) return
 
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return
-      event.preventDefault()
-      const raw =
+      const scale =
         event.deltaMode === 1
-          ? event.deltaY * LINE_MODE_SCALE
+          ? LINE_MODE_SCALE
           : event.deltaMode === 2
-            ? event.deltaY * PAGE_MODE_SCALE
-            : event.deltaY
-      if (!Number.isFinite(raw) || raw === 0) return
-      const anchor = svgPoint(svgRef.current, event.clientX, event.clientY)
-      zoomTo(anchor, Math.exp(-raw / WHEEL_DIVISOR))
+            ? PAGE_MODE_SCALE
+            : 1
+      const dx = event.deltaX * scale
+      const dy = event.deltaY * scale
+
+      if (event.ctrlKey) {
+        event.preventDefault()
+        if (!Number.isFinite(dy) || dy === 0) return
+        const anchor = svgPoint(svgRef.current, event.clientX, event.clientY)
+        zoomTo(anchor, Math.exp(-dy / WHEEL_DIVISOR))
+        return
+      }
+
+      /* The page keeps its scroll unless the view is zoomed. */
+      if (!zoomed) return
+      if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return
+      event.preventDefault()
+      /* Wheel down slides the window down, over the bench: the sign flips. */
+      const delta = boardDelta(svgRef.current, dx, dy)
+      zoomPan(-delta.x, -delta.y)
     }
 
     board.addEventListener('wheel', onWheel, { passive: false })
     return () => board.removeEventListener('wheel', onWheel)
-  }, [finePointer, introCamera.active, zoomTo])
+  }, [finePointer, introCamera.active, zoomed, zoomTo, zoomPan])
 
   /*
    * Pinch to zoom and pan. Two pointers on the board own the gesture: the
    * second finger cancels any part drag in flight (a pinch must never fling
    * a part), the ratio of two-finger distances scales the view, and the
    * midpoint's travel slides the window — fingers that spread zoom, fingers
-   * that move together pan. Down events are watched in the capture phase so
-   * the pinch is known before any part's own press handler runs; moves and
-   * lifts live on the window because a finger's events can finish outside
-   * the board.
+   * that move together pan. One pointer, on a zoomed view, pans too: that
+   * is the only pan a phone has, and on a desktop mouse it is a drag on the
+   * bare bench. Down events are watched in the capture phase so the pinch
+   * is known before any part's own press handler runs; moves and lifts
+   * live on the window because a finger's events can finish outside the
+   * board.
    */
   useEffect(() => {
     const board = boardRef.current
@@ -909,7 +994,18 @@ export function Board({
 
     const onPointerDown = (event: PointerEvent) => {
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
-      if (pointers.size < 2) return
+      if (pointers.size === 1) {
+        /* The finger is a pan candidate until it proves otherwise. */
+        panRef.current = {
+          pointerId: event.pointerId,
+          start: { x: event.clientX, y: event.clientY },
+          last: { x: event.clientX, y: event.clientY },
+          active: false,
+        }
+        return
+      }
+      /* Two or more fingers: a pinch, never a pan. */
+      panRef.current = null
       /*
        * The second finger ends any drag in flight: the hand has switched
        * from moving a part to zooming the view, and the part must stay
@@ -928,6 +1024,10 @@ export function Board({
     const onPointerMove = (event: PointerEvent) => {
       if (!pointers.has(event.pointerId)) return
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (pointers.size === 1) {
+        panMove(event)
+        return
+      }
       if (pointers.size !== 2 || pinchDist.current === null) return
       /*
        * The gesture is computed once per frame, from the fully-updated map.
@@ -972,8 +1072,46 @@ export function Board({
       pinchMid.current = mid
     }
 
+    /*
+     * One pointer dragging on a zoomed view slides the window with it. Only
+     * the press-drag-release past the threshold is a pan: a shorter travel is
+     * a tap, and the click it means to deliver (a pin tap, a placement) must
+     * survive. A part drag owns its pointer outright, and at rest the finger
+     * keeps the wrapper's own scrolling.
+     */
+    function panMove(event: PointerEvent) {
+      const pan = panRef.current
+      if (!pan || pan.pointerId !== event.pointerId) return
+      if (dragRef.current) {
+        panRef.current = null
+        return
+      }
+      if (!pan.active) {
+        if (!zoomed) return
+        const travel = Math.hypot(event.clientX - pan.start.x, event.clientY - pan.start.y)
+        if (travel <= DRAG_THRESHOLD) return
+        pan.active = true
+      }
+      const delta = boardDelta(
+        svgRef.current,
+        event.clientX - pan.last.x,
+        event.clientY - pan.last.y,
+      )
+      pan.last = { x: event.clientX, y: event.clientY }
+      /* The content follows the pointer, so the window moves the other way. */
+      zoomPan(delta.x, delta.y)
+    }
+
     const onPointerEnd = (event: PointerEvent) => {
+      const panned = panRef.current?.active === true
       pointers.delete(event.pointerId)
+      if (panned && event.type === 'pointerup') {
+        /* The click that follows a pan is not a tap on the bench. */
+        suppressClick.current = true
+        window.setTimeout(() => {
+          suppressClick.current = false
+        }, 0)
+      }
       if (pointers.size === 2) {
         /*
          * A third finger lifted: the pinch resumes from the current spread
@@ -984,16 +1122,33 @@ export function Board({
       } else if (pointers.size < 2) {
         pinchDist.current = null
         pinchMid.current = null
+        if (pointers.size === 1) {
+          /*
+           * One finger left over from a pinch: it may pan from wherever it
+           * now sits, with the threshold measured from here.
+           */
+          const [id, pos] = [...pointers.entries()][0]
+          panRef.current = {
+            pointerId: id,
+            start: { x: pos.x, y: pos.y },
+            last: { x: pos.x, y: pos.y },
+            active: false,
+          }
+        } else {
+          panRef.current = null
+        }
       }
     }
 
     /*
      * Chromium ignores `touch-action` on SVG content, so without this guard
-     * it claims the two-finger gesture as a page zoom. Only a live pinch is
-     * claimed: a single finger must keep the wrapper's scrolling.
+     * it claims the two-finger gesture as a page zoom. Claimed: any pinch,
+     * and any single finger while the view is zoomed (its pan must not
+     * fight the wrapper's scroll). At rest one finger keeps the wrapper's
+     * own scrolling.
      */
     const onTouchMove = (event: TouchEvent) => {
-      if (pointers.size >= 2) event.preventDefault()
+      if (pointers.size >= 2 || (zoomed && pointers.size >= 1)) event.preventDefault()
     }
 
     board.addEventListener('pointerdown', onPointerDown, true)
@@ -1002,15 +1157,24 @@ export function Board({
     window.addEventListener('pointercancel', onPointerEnd)
     board.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => {
-      if (pinchFrame.current !== null) window.cancelAnimationFrame(pinchFrame.current)
-      pinchFrame.current = null
+      /*
+       * Re-subscribing must not swallow a pending gesture frame: `zoomed`
+       * sits in the deps and flips mid-pinch, and dropping the frame that
+       * carried the last finger move would leave the view short of where
+       * the hand put it. Flush it now instead.
+       */
+      if (pinchFrame.current !== null) {
+        window.cancelAnimationFrame(pinchFrame.current)
+        pinchFrame.current = null
+        if (board.isConnected) applyPinch()
+      }
       board.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerEnd)
       window.removeEventListener('pointercancel', onPointerEnd)
       board.removeEventListener('touchmove', onTouchMove)
     }
-  }, [zoomTo, zoomPan, stopEdgeScroll, setBinOver])
+  }, [zoomTo, zoomPan, zoomed, stopEdgeScroll, setBinOver])
 
   /** Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
@@ -1443,9 +1607,11 @@ export function Board({
 
   /**
    * A tap on empty bench either cancels the wire in hand or, while a part is
-   * armed, places it where the player tapped.
+   * armed, places it where the player tapped. A drag that panned the view is
+   * not a tap: the release must not fire either of those.
    */
   function handleBoardClick(event: React.MouseEvent<HTMLDivElement>) {
+    if (suppressClick.current) return
     const target = event.target as Element
     const onBench =
       target.tagName.toLowerCase() === 'svg' || target.getAttribute('data-board-bg') === 'true'
@@ -1485,9 +1651,12 @@ export function Board({
          * On a phone the board is wider than the screen and scrolls. For the
          * opening camera it shrinks to the screen instead, so the whole bench
          * can be seen at once; it grows back to `restingWidth` as the camera
-         * pulls out.
+         * pulls out. While the view is zoomed, the bench claims touches
+         * outright: one finger pans the view, not the wrapper — at rest it
+         * scrolls the wrapper as before.
          */
         minWidth: shrinkForIntro ? 0 : restingWidth,
+        touchAction: zoomed ? 'none' : undefined,
       }}
     >
       <svg
