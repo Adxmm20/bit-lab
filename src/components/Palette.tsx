@@ -9,6 +9,13 @@ type PaletteProps = {
   chips?: ChipOption[]
   onPlace: (g: GateKind) => void
   onPlaceChip?: (levelId: string) => void
+  /**
+   * Press-and-hold on a button begins a drag: the part follows the pointer
+   * and lands where it is released. A plain click never triggers these —
+   * `onPlace`/`onPlaceChip` keep the one-tap behaviour.
+   */
+  onDragGate?: (g: GateKind) => void
+  onDragChip?: (levelId: string) => void
   /** Desktop shows the palette as a left rail; touch layouts show a row. */
   orientation?: 'row' | 'column'
   /** The palette item currently armed for tap-to-place, if any. */
@@ -32,6 +39,12 @@ const baseButton: CSSProperties = {
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,
   whiteSpace: 'nowrap',
+  /*
+   * A touch drag must not scroll the page instead of carrying the part.
+   * Chromium honours touch-action on HTML (the SVG board needs the extra
+   * touchstart guard; these buttons do not).
+   */
+  touchAction: 'none',
 }
 
 function buttonStyle(active: boolean): CSSProperties {
@@ -49,6 +62,8 @@ export function Palette({
   chips,
   onPlace,
   onPlaceChip,
+  onDragGate,
+  onDragChip,
   orientation = 'row',
   armed,
   note,
@@ -78,6 +93,7 @@ export function Palette({
             data-testid={`palette-${g}`}
             aria-pressed={active}
             onClick={() => onPlace(g)}
+            onPointerDown={() => onDragGate?.(g)}
             style={buttonStyle(active)}
           >
             {g.toUpperCase()}
@@ -117,6 +133,7 @@ export function Palette({
                 data-testid={`palette-chip-${chip.levelId}`}
                 aria-pressed={active}
                 onClick={() => onPlaceChip?.(chip.levelId)}
+                onPointerDown={() => onDragChip?.(chip.levelId)}
                 style={buttonStyle(active)}
               >
                 {chip.title}

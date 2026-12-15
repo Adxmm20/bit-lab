@@ -1,4 +1,4 @@
-import type { Circuit, CircuitNode, NodeId, Pin, Wire, ChipMap } from '../engine/types'
+import type { Circuit, CircuitNode, GateKind, NodeId, Pin, Wire, ChipMap } from '../engine/types'
 import { circuitInputs, circuitOutputs, inputPinsOf, outputPinsOf, pinKey } from '../engine/graph'
 import { gateInputCount } from '../engine/gates'
 import type { Level } from './levels/types'
@@ -29,6 +29,15 @@ export type BoardAction =
   | { type: 'CANCEL_WIRE' }
   | { type: 'UNDO' }
   | { type: 'RESET'; circuit: Circuit }
+
+/**
+ * A part held over the board, either dragged from the palette or armed for
+ * the next board tap. One shape serves both: the drag ghost and the phone's
+ * tap-to-place place the same thing the same way.
+ */
+export type DragPart =
+  | { kind: 'gate'; gate: GateKind }
+  | { kind: 'chip'; levelId: string }
 
 /** A wire's identity: its two pins. Two wires are the same wire iff both match. */
 export function sameWire(a: Wire, b: Wire): boolean {

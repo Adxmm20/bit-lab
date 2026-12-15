@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind } from '../engine/types'
 import type { Level } from '../game/levels/types'
-import type { BoardAction, BoardState } from '../game/board'
-import { boardReducerWith, nextGateSlot } from '../game/board'
+import type { BoardAction, BoardState, DragPart } from '../game/board'
+import { GATE_W, boardReducerWith, nextGateSlot } from '../game/board'
 import { chipCircuits } from '../game/levels'
 import { evaluateCircuit } from '../engine/evaluate'
-import { Board, specNodes } from '../components/Board'
+import { Board, gateHeight, specNodes } from '../components/Board'
 import { Bin } from '../components/Bin'
 import { Palette } from '../components/Palette'
 import { useViewport } from '../hooks/useViewport'
@@ -89,6 +89,7 @@ export function Sandbox({ onBack }: SandboxProps) {
   const [values, setValues] = useState<Record<string, Bit>>(zeroInputs)
   const [wireMessage, setWireMessage] = useState<string | null>(null)
   const [overBin, setOverBin] = useState(false)
+  const [dragPart, setDragPart] = useState<DragPart | null>(null)
   const binRef = useRef<HTMLButtonElement | null>(null)
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
@@ -118,6 +119,23 @@ export function Sandbox({ onBack }: SandboxProps) {
     })
   }
 
+  /** A palette drag ended over the bench: place the gate where it landed. */
+  function dropPart(point: { x: number; y: number }) {
+    if (!dragPart || dragPart.kind !== 'gate') return
+    const h = gateHeight(dragPart.gate)
+    dispatch({
+      type: 'ADD_NODE',
+      node: {
+        id: nextGateId(state.circuit),
+        kind: 'gate',
+        gate: dragPart.gate,
+        x: point.x - GATE_W / 2,
+        y: point.y - h / 2,
+      },
+    })
+    setDragPart(null)
+  }
+
   function toggleInput(label: string) {
     setValues(current => ({ ...current, [label]: current[label] === 1 ? 0 : 1 }))
   }
@@ -143,6 +161,7 @@ export function Sandbox({ onBack }: SandboxProps) {
     <Palette
       gates={SANDBOX.palette}
       onPlace={place}
+      onDragGate={gate => setDragPart({ kind: 'gate', gate })}
       orientation={desktop ? 'column' : 'row'}
     />
   )
@@ -252,6 +271,9 @@ export function Sandbox({ onBack }: SandboxProps) {
               minWidth={phone ? Math.max(640, SANDBOX.board.w + 80) : undefined}
               binRef={binRef}
               onDragOverBin={setOverBin}
+              dragPart={dragPart}
+              onDropPart={dropPart}
+              onCancelDrag={() => setDragPart(null)}
             />
           </div>
 

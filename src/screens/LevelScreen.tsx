@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import { gateCount, type Level } from '../game/levels/types'
-import type { BoardAction, BoardState } from '../game/board'
+import type { BoardAction, BoardState, DragPart } from '../game/board'
 import {
   CHIP_STEP_X,
   CHIP_W,
@@ -44,9 +44,7 @@ type LevelScreenProps = {
 }
 
 /** A palette part waiting for the player's next board tap. */
-type Armed =
-  | { kind: 'gate'; gate: GateKind }
-  | { kind: 'chip'; levelId: string }
+type Armed = DragPart
 
 /**
  * How a circuit's parts are counted in player copy: gates and chips named
@@ -178,6 +176,7 @@ export function LevelScreen({
   const [failingBulbs, setFailingBulbs] = useState<string[]>([])
   const [highlight, setHighlight] = useState<Set<NodeId> | null>(null)
   const [armed, setArmed] = useState<Armed | null>(null)
+  const [dragPart, setDragPart] = useState<DragPart | null>(null)
   const [overBin, setOverBin] = useState(false)
   const binRef = useRef<HTMLButtonElement | null>(null)
   const solveTimer = useRef<number | null>(null)
@@ -387,23 +386,22 @@ export function LevelScreen({
     )
   }
 
-  /** Drop the armed part centred on a tapped board point. */
-  function placeAt(point: { x: number; y: number }) {
-    if (!armed) return
-    if (armed.kind === 'gate') {
-      const h = gateHeight(armed.gate)
+  /** Place a held part centred on a board point — a phone tap or a palette drop. */
+  function placePartAt(part: Armed, point: { x: number; y: number }) {
+    if (part.kind === 'gate') {
+      const h = gateHeight(part.gate)
       dispatch({
         type: 'ADD_NODE',
         node: {
           id: nextGateId(state.circuit),
           kind: 'gate',
-          gate: armed.gate,
+          gate: part.gate,
           x: point.x - GATE_W / 2,
           y: point.y - h / 2,
         },
       })
     } else {
-      const pins = chipPins(armed.levelId)
+      const pins = chipPins(part.levelId)
       const counts = { inputs: pins.inputs.length, outputs: pins.outputs.length }
       const h = chipHeight(counts)
       dispatch({
@@ -411,12 +409,29 @@ export function LevelScreen({
         node: {
           id: nextChipId(state.circuit),
           kind: 'chip',
-          levelId: armed.levelId,
+          levelId: part.levelId,
           x: point.x - CHIP_W / 2,
           y: point.y - h / 2,
         },
       })
     }
+  }
+
+  /** Drop the armed part centred on a tapped board point. */
+  function placeAt(point: { x: number; y: number }) {
+    if (!armed) return
+    placePartAt(armed, point)
+    setArmed(null)
+  }
+
+  /**
+   * A palette drag ended over the bench. Placing supersedes any armed part:
+   * one placement interaction owns the board at a time.
+   */
+  function dropPart(point: { x: number; y: number }) {
+    if (!dragPart) return
+    placePartAt(dragPart, point)
+    setDragPart(null)
     setArmed(null)
   }
 
@@ -537,6 +552,8 @@ export function LevelScreen({
       chips={chipOptions}
       onPlace={chooseGate}
       onPlaceChip={chooseChip}
+      onDragGate={gate => setDragPart({ kind: 'gate', gate })}
+      onDragChip={levelId => setDragPart({ kind: 'chip', levelId })}
       orientation={desktop ? 'column' : 'row'}
       armed={armed ? (armed.kind === 'gate' ? `palette-${armed.gate}` : `palette-chip-${armed.levelId}`) : null}
       note={level.paletteNote}
@@ -589,6 +606,9 @@ export function LevelScreen({
           pulse={pulse}
           onPlaceAt={armed ? placeAt : undefined}
           onPlaceKey={armed ? placeArmedInSlot : undefined}
+          dragPart={dragPart}
+          onDropPart={dropPart}
+          onCancelDrag={() => setDragPart(null)}
           minWidth={phone ? Math.max(640, level.board.w + 80) : undefined}
           binRef={binRef}
           onDragOverBin={setOverBin}

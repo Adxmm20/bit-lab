@@ -227,6 +227,24 @@ describe('LevelScreen', () => {
     expect(bulb).toHaveAttribute('data-lit', 'true')
   })
 
+  it('a plain click on the palette still places after a drag is called off', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    /* Press the palette button (which now also starts a drag) and let the
+       drag die without ever reaching the board — cancelled, then released
+       with no readable geometry, the two ways that happens. */
+    screen
+      .getByTestId('palette-NOT')
+      .dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    window.dispatchEvent(new MouseEvent('pointercancel'))
+    window.dispatchEvent(new MouseEvent('pointerup'))
+
+    /* The click that follows must place exactly one gate, as before. */
+    await user.click(screen.getByTestId('palette-NOT'))
+    expect(screen.getAllByLabelText('gate NOT')).toHaveLength(1)
+  })
+
   it('undoes the last placement and resets the whole board', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)
