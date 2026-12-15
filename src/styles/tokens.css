@@ -21,7 +21,9 @@
 
   /* Ink */
   --lab-ink: #3f3a33;
-  --lab-ink-dim: #7d766a;
+  /* Dim ink still carries the level brief and hints, so it must clear WCAG AA
+     (>= 4.5:1) on the bench and on the white surface cards. */
+  --lab-ink-dim: #6b6357;
 
   /* Signal. Amber means live/on; actions are teal. */
   --lab-accent: #0f766e;

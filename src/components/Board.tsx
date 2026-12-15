@@ -238,13 +238,36 @@ function chipContext(chips: ChipMap | undefined, levelId: string): ChipMap {
   return reference ? { ...(chips ?? {}), [levelId]: reference } : (chips ?? {})
 }
 
-/** Player-facing name of one pin, used by the floating note. */
-function pinPlayerName(node: CircuitNode, pin: number, chips?: ChipMap): string {
+/** 1st, 2nd, 3rd, then plain numbers — used only to tell same-kind gates apart. */
+function ordinal(n: number): string {
+  if (n === 1) return 'first'
+  if (n === 2) return 'second'
+  if (n === 3) return 'third'
+  return `${n}th`
+}
+
+/**
+ * Player-facing name of one pin, used by the floating note. Two gates of the
+ * same kind otherwise produce identical names that collapse into one when the
+ * note dedupes, so a bench with two NOTs is disambiguated with an ordinal.
+ */
+function pinPlayerName(
+  node: CircuitNode,
+  pin: number,
+  chips?: ChipMap,
+  gateOrdinals?: Map<NodeId, string>,
+): string {
   if (node.kind === 'chip') {
     const context = chipContext(chips, node.levelId)
     return chipPinNames(context[node.levelId]).inputs[pin] ?? `input ${pin + 1}`
   }
-  if (node.kind === 'gate') return `${node.gate} input ${pin + 1}`
+  if (node.kind === 'gate') {
+    /* NOT is the only single-input gate, so its one input needs no number. */
+    const which = gateOrdinals?.get(node.id)
+    const gate = which ? `${which} ${node.gate}` : node.gate
+    const numbered = node.gate === 'NOT' ? '' : ` ${pin + 1}`
+    return `the ${gate} gate's input${numbered}`
+  }
   return node.label
 }
 
@@ -258,11 +281,29 @@ function floatingNoteFor(
   nodes: Map<NodeId, CircuitNode>,
   chips?: ChipMap,
 ): string | null {
+  /*
+   * Ordinals are only handed out when a kind appears more than once: a lone
+   * NOT stays "the NOT gate", a pair becomes "the first NOT gate" and "the
+   * second NOT gate".
+   */
+  const gatesOfKind = new Map<string, CircuitNode[]>()
+  for (const node of nodes.values()) {
+    if (node.kind !== 'gate') continue
+    const list = gatesOfKind.get(node.gate) ?? []
+    list.push(node)
+    gatesOfKind.set(node.gate, list)
+  }
+  const gateOrdinals = new Map<NodeId, string>()
+  for (const list of gatesOfKind.values()) {
+    if (list.length < 2) continue
+    list.forEach((node, i) => gateOrdinals.set(node.id, ordinal(i + 1)))
+  }
+
   const names: string[] = []
   for (const pin of floating) {
     const node = nodes.get(pin.node)
     if (!node || (node.kind !== 'gate' && node.kind !== 'chip')) continue
-    names.push(pinPlayerName(node, pin.pin, chips))
+    names.push(pinPlayerName(node, pin.pin, chips, gateOrdinals))
   }
 
   const unique = [...new Set(names)]
@@ -273,7 +314,10 @@ function floatingNoteFor(
       : unique.length === 2
         ? `${unique[0]} and ${unique[1]}`
         : `${unique.slice(0, -1).join(', ')} and ${unique[unique.length - 1]}`
-  return `${list} ${unique.length === 1 ? 'is' : 'are'} floating — reading 0.`
+  const sentence = `${list} ${
+    unique.length === 1 ? 'has no wire yet, so it reads 0.' : 'have no wires yet, so they read 0.'
+  }`
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
 /** The accessible name spoken while wiring, matching the on-screen pin labels. */

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
-import type { Level } from '../game/levels/types'
+import { gateCount, type Level } from '../game/levels/types'
 import type { BoardAction, BoardState } from '../game/board'
 import {
   CHIP_STEP_X,
@@ -25,6 +25,7 @@ import { Palette } from '../components/Palette'
 import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
+import { PartsTicker } from '../components/PartsTicker'
 import { ConceptCard } from '../components/ConceptCard'
 import { StarRating } from '../components/StarRating'
 import { HintButton } from '../components/HintButton'
@@ -46,6 +47,23 @@ type LevelScreenProps = {
 type Armed =
   | { kind: 'gate'; gate: GateKind }
   | { kind: 'chip'; levelId: string }
+
+/**
+ * How a circuit's parts are counted in player copy: gates and chips named
+ * apart, pluralised, and "0 gates" for an empty bench.
+ */
+function partsLabelFor(circuit: Circuit): string {
+  const gates = circuit.nodes.filter(node => node.kind === 'gate').length
+  const chips = circuit.nodes.filter(node => node.kind === 'chip').length
+  return (
+    [
+      gates > 0 ? `${gates} ${gates === 1 ? 'gate' : 'gates'}` : null,
+      chips > 0 ? `${chips} ${chips === 1 ? 'chip' : 'chips'}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ') || '0 gates'
+  )
+}
 
 /** No spotlight is showing; a shared empty set keeps renders stable. */
 const NO_HIGHLIGHT: Set<NodeId> = new Set()
@@ -191,8 +209,14 @@ export function LevelScreen({
         : resolved,
     [cycle, level.spec.outputs, resolved],
   )
-  /* The solved panel belongs to the player until they close it themselves. */
-  const solvedResult = solved?.result ?? null
+  /*
+   * The solved panel belongs to the player until they close it themselves — but
+   * only while the solve still stands. The gate is the same predicate the case
+   * ticker and the celebration effect use (every output wired AND every row
+   * passing), so the panel can never claim a solve the ticker refuses to count.
+   * Edits that keep the solve standing, like adding a part, leave it up.
+   */
+  const solvedResult = solved && allDriven && result.allPass ? solved.result : null
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
   const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
@@ -236,6 +260,16 @@ export function LevelScreen({
         stopSolveTimer()
         setPulse(false)
       }
+      /*
+       * The old snapshot must go too: `solved` hanging around would flash the
+       * previous run's stars for the pulse duration the moment the player
+       * re-solves. The render-time gate on `solvedResult` below stays as the
+       * second line of defence. Clearing stale state in response to the board
+       * (an external input to this component) is the one legitimate use of
+       * setState-in-effect, so the heuristic is suppressed here.
+       */
+      // eslint-disable-next-line react/set-state-in-effect
+      if (solved) setSolved(null)
       return
     }
 
@@ -257,7 +291,7 @@ export function LevelScreen({
       setPulse(false)
       setSolved({ circuit: state.circuit, result: levelResult })
     }, SOLVE_PULSE_MS)
-  }, [allDriven, result, level, state.circuit, hintUsed, onSolved])
+  }, [allDriven, result, level, state.circuit, hintUsed, onSolved, solved])
 
   /* Keep the rejection note visible long enough to read, then get out of the way. */
   useEffect(() => {
@@ -475,16 +509,15 @@ export function LevelScreen({
   const passed = cycle ? 0 : allDriven ? result.rows.filter(row => row.pass).length : 0
   const total = result.rows.length
   const next = nextLevel(level.id)
-  /* Gates and chips are different parts, so the solved panel counts them apart. */
+  /*
+   * Gates and chips are different parts, so they are counted apart. The header
+   * ticker reads the live board and the solved panel reads the snapshot taken
+   * at solve time; both are phrased by the same function, so the wording can
+   * never diverge between them.
+   */
   const solvedCircuit = solved?.circuit ?? state.circuit
-  const gateParts = solvedCircuit.nodes.filter(node => node.kind === 'gate').length
-  const chipParts = solvedCircuit.nodes.filter(node => node.kind === 'chip').length
-  const partsLabel = [
-    gateParts > 0 ? `${gateParts} ${gateParts === 1 ? 'gate' : 'gates'}` : null,
-    chipParts > 0 ? `${chipParts} ${chipParts === 1 ? 'chip' : 'chips'}` : null,
-  ]
-    .filter(Boolean)
-    .join(', ') || '0 gates'
+  const livePartsLabel = partsLabelFor(state.circuit)
+  const livePartsCount = gateCount(state.circuit)
   const chipOptions: ChipOption[] = (level.chips ?? []).map(levelId => ({
     levelId,
     title: getLevel(levelId)?.title ?? levelId,
@@ -618,7 +651,7 @@ export function LevelScreen({
         </div>
 
         <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
-          {`${partsLabel} · par ${level.par}`}
+          {`${partsLabelFor(solvedCircuit)} · par ${level.par}`}
         </p>
 
         <ConceptCard name={level.concept.name} body={level.concept.body} />
@@ -750,6 +783,7 @@ export function LevelScreen({
             </button>
           ) : null}
           {level.spec.rows.length > 0 ? <CaseTicker passed={passed} total={total} /> : null}
+          <PartsTicker count={livePartsCount} label={livePartsLabel} par={level.par} />
           <HintButton
             tier={hintTier}
             level={level}

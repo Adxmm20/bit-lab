@@ -114,8 +114,17 @@ describe('LevelScreen with chips', () => {
     expect(screen.getByTestId('pin-dot-c1-in-1')).toHaveAttribute('data-hollow', 'true')
     expect(screen.getByTestId('pin-dot-c1-in-2')).toHaveAttribute('data-hollow', 'true')
     expect(screen.getByTestId('floating-note')).toHaveTextContent(
-      'B and Cin are floating — reading 0.',
+      'B and Cin have no wires yet, so they read 0.',
     )
+  })
+
+  it('counts a placed chip in the live part ticker', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l8} />)
+
+    await user.click(screen.getByRole('button', { name: 'Full Adder' }))
+
+    expect(screen.getByTestId('parts-ticker')).toHaveTextContent('1 chip · par 4')
   })
 
   it('evaluates a chip board with the chip map: 256/256 cases', async () => {
