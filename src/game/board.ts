@@ -8,6 +8,12 @@ export type BoardState = {
   circuit: Circuit
   pendingWire: Pin | null
   selected: NodeId | null
+  /**
+   * The wire the player clicked, awaiting Delete or the bin. Wires have no
+   * ids, so identity is the value itself; it is optional only so the many
+   * hand-written states in tests stay valid.
+   */
+  selectedWire?: Wire | null
   history: Circuit[]
 }
 
@@ -16,11 +22,18 @@ export type BoardAction =
   | { type: 'MOVE_NODE'; id: NodeId; x: number; y: number }
   | { type: 'SELECT_NODE'; id: NodeId | null }
   | { type: 'DELETE_NODE'; id: NodeId }
+  | { type: 'SELECT_WIRE'; wire: Wire | null }
+  | { type: 'DELETE_WIRE'; wire: Wire }
   | { type: 'BEGIN_WIRE'; pin: Pin }
   | { type: 'COMPLETE_WIRE'; pin: Pin }
   | { type: 'CANCEL_WIRE' }
   | { type: 'UNDO' }
   | { type: 'RESET'; circuit: Circuit }
+
+/** A wire's identity: its two pins. Two wires are the same wire iff both match. */
+function sameWire(a: Wire, b: Wire): boolean {
+  return pinKey(a.from) === pinKey(b.from) && pinKey(a.to) === pinKey(b.to)
+}
 
 const MAX_HISTORY = 50
 
@@ -391,7 +404,12 @@ function reduce(state: BoardState, action: BoardAction, chips?: ChipMap): BoardS
 
     case 'SELECT_NODE': {
       /* Selection is UI state only: no circuit change and no undo step. */
-      return { ...state, selected: action.id }
+      /* A wire selection cannot stand next to a part selection. */
+      return { ...state, selected: action.id, selectedWire: null }
+    }
+
+    case 'SELECT_WIRE': {
+      return { ...state, selectedWire: action.wire, selected: null }
     }
 
     case 'DELETE_NODE': {
@@ -403,6 +421,24 @@ function reduce(state: BoardState, action: BoardAction, chips?: ChipMap): BoardS
         circuit: { nodes, wires },
         pendingWire: state.pendingWire?.node === id ? null : state.pendingWire,
         selected: state.selected === id ? null : state.selected,
+        /* The selected wire may have been one of the wires this part took with it. */
+        selectedWire: state.selectedWire
+          ? wires.some(w => sameWire(w, state.selectedWire!))
+            ? state.selectedWire
+            : null
+          : null,
+        history: pushHistory(state.circuit, state.history),
+      }
+    }
+
+    case 'DELETE_WIRE': {
+      const wire = action.wire
+      const wires = state.circuit.wires.filter(w => !sameWire(w, wire))
+      if (wires.length === state.circuit.wires.length) return state
+      return {
+        ...state,
+        circuit: { ...state.circuit, wires },
+        selectedWire: null,
         history: pushHistory(state.circuit, state.history),
       }
     }
@@ -447,6 +483,7 @@ function reduce(state: BoardState, action: BoardAction, chips?: ChipMap): BoardS
         ...state,
         circuit: previous,
         selected: null,
+        selectedWire: null,
         history,
       }
     }
@@ -456,6 +493,7 @@ function reduce(state: BoardState, action: BoardAction, chips?: ChipMap): BoardS
         circuit: action.circuit,
         pendingWire: null,
         selected: null,
+        selectedWire: null,
         history: [],
       }
     }

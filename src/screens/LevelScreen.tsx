@@ -430,10 +430,15 @@ export function LevelScreen({
 
   /**
    * The bin's click path. A palette part owns the next board tap, so the bin
-   * stays inert while one is armed; only a selected gate or chip can go.
+   * stays inert while one is armed; a selected gate, chip or wire can go.
    */
   function deleteSelected() {
-    if (armed || !deletable) return
+    if (armed) return
+    if (state.selectedWire) {
+      dispatch({ type: 'DELETE_WIRE', wire: state.selectedWire })
+      return
+    }
+    if (!deletable) return
     dispatch({ type: 'DELETE_NODE', id: deletable.id })
   }
 
@@ -593,9 +598,9 @@ export function LevelScreen({
 
       <Bin
         ref={binRef}
-        active={!!deletable && !armed}
+        active={(!!deletable || !!state.selectedWire) && !armed}
         armed={overBin}
-        noun={deletable?.kind === 'chip' ? 'chip' : 'gate'}
+        noun={state.selectedWire ? 'wire' : deletable?.kind === 'chip' ? 'chip' : 'gate'}
         onDelete={deleteSelected}
       />
 
