@@ -24,7 +24,8 @@ function renderChip(props: Partial<Parameters<typeof ChipShape>[0]> = {}) {
 function bandOf(el: Element) {
   const top = Number(el.getAttribute('y'))
   const height = Number(el.getAttribute('height'))
-  return { top, height, bottom: top + height }
+  const width = Number(el.getAttribute('width'))
+  return { top, height, width, bottom: top + height }
 }
 
 describe('ChipShape', () => {
@@ -105,7 +106,7 @@ describe('ChipShape', () => {
     expect(screen.queryByLabelText('output pin C5')).not.toBeInTheDocument()
   })
 
-  it('gives every pin a non-overlapping hit band of at least 40px', () => {
+  it('gives every pin a non-overlapping hit band of at least 44px tall and 44px wide', () => {
     renderChip()
 
     for (const [role, pins] of [
@@ -113,7 +114,11 @@ describe('ChipShape', () => {
       ['out', [3, 4]],
     ] as const) {
       const bands = pins.map(pin => bandOf(screen.getByTestId(`pin-C-${role}-${pin}`)))
-      for (const band of bands) expect(band.height).toBeGreaterThanOrEqual(40)
+      /* 44px is the smallest touch target that still feels certain. */
+      for (const band of bands) {
+        expect(band.height).toBeGreaterThanOrEqual(44)
+        expect(band.width).toBeGreaterThanOrEqual(44)
+      }
       for (let i = 0; i < bands.length - 1; i++) {
         expect(bands[i].bottom).toBeLessThanOrEqual(bands[i + 1].top)
       }

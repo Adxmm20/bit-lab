@@ -191,7 +191,7 @@ export function pinPoint(
  * Bands tile without overlapping and each is at least MIN_PIN_HIT_H tall, so on
  * a two-input gate pin 0 is never underneath pin 1's target.
  */
-export const MIN_PIN_HIT_H = 40
+export const MIN_PIN_HIT_H = 44
 
 export function inputHitBand(index: number, count: number, h: number) {
   const height = Math.max(MIN_PIN_HIT_H, h / count)
