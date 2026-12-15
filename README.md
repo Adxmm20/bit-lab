@@ -29,7 +29,7 @@ Nine levels, eight of them part of the main path, plus a sandbox.
 
 **How every level works.** The truth table is live. Every row is evaluated against the circuit as it is right now: an output with no wire shows `X`, and a wired output shows its real simulated value. The level solves itself the moment every output is driven and every row passes. Hints are free and unlimited, in three tiers. Stars are earned by solving, staying within the gate or chip budget, and not using hints.
 
-**On the bench.** Tap or click a pin to start a wire and another to finish it. On a desktop you can also drag a gate or chip by its body: near a board edge the board edge-scrolls so a part can reach past the visible area, and dropping a part on the bin deletes it (along with its wires). A selected part can also be removed with Delete; Ctrl+Z undoes the last edit.
+**On the bench.** Tap or click a pin to start a wire and another to finish it. On a desktop you can also drag a gate or chip by its body: near a board edge the board edge-scrolls so a part can reach past the visible area, and dropping a part on the bin deletes it (along with its wires). A selected part can also be removed with Delete; Ctrl+Z undoes the last edit. The bench zooms from 1x to 3x: on a desktop, buttons in the board's bottom-right corner zoom in, zoom out, or frame the whole bench again, and Ctrl+scroll zooms at the cursor; on touch, pinch to zoom and drag with two fingers to pan. The view never leaves the level's own board, and it resets when a new level loads.
 
 ## What a player learns
 
@@ -48,7 +48,7 @@ By the end the player has built a circuit that adds two 4-bit numbers and seen w
 
 ## How it works
 
-Bit Lab is a static React + Vite + TypeScript app. The board is drawn in SVG, and circuit evaluation is a separate pure TypeScript engine with no DOM dependency. The game layer under `src/game/` is pure too, except for two deliberately isolated, tested DOM adapters — `geometry.ts` (client coordinates to board coordinates) and `edgeScroll.ts` (finding the board's scroll container) — which the pointer and drag code calls. Levels are typed data: each one carries its spec, allowed palette, gate budget, hints and reference circuit. Progress (stars and best gate counts) is saved in the browser's `localStorage`; there is no backend and no account.
+Bit Lab is a static React + Vite + TypeScript app. The board is drawn in SVG, and circuit evaluation is a separate pure TypeScript engine with no DOM dependency. The game layer under `src/game/` is pure too, except for two deliberately isolated, tested DOM adapters — `geometry.ts` (client coordinates to board coordinates) and `edgeScroll.ts` (finding the board's scroll container) — which the pointer and drag code calls. Levels are typed data: each one carries its spec, allowed palette, gate budget, hints and reference circuit. Progress (stars and best gate counts) is saved in the browser's `localStorage`; there is no backend and no account. Board zoom is pure viewBox arithmetic in `src/game/zoom.ts` with no new dependency — the pointer maths already converts through the SVG transform, so placement, dragging and wiring stay correct at any magnification.
 
 ## Running it locally
 
