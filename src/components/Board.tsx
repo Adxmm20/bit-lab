@@ -244,7 +244,12 @@ function pinPlayerName(node: CircuitNode, pin: number, chips?: ChipMap): string 
     const context = chipContext(chips, node.levelId)
     return chipPinNames(context[node.levelId]).inputs[pin] ?? `input ${pin + 1}`
   }
-  if (node.kind === 'gate') return `${node.gate} input ${pin + 1}`
+  /* NOT is the only single-input gate, so its one input needs no number. */
+  if (node.kind === 'gate') {
+    return node.gate === 'NOT'
+      ? `the ${node.gate} gate's input`
+      : `the ${node.gate} gate's input ${pin + 1}`
+  }
   return node.label
 }
 
@@ -273,7 +278,10 @@ function floatingNoteFor(
       : unique.length === 2
         ? `${unique[0]} and ${unique[1]}`
         : `${unique.slice(0, -1).join(', ')} and ${unique[unique.length - 1]}`
-  return `${list} ${unique.length === 1 ? 'is' : 'are'} floating — reading 0.`
+  const sentence = `${list} ${
+    unique.length === 1 ? 'has no wire yet, so it reads 0.' : 'have no wires yet, so they read 0.'
+  }`
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1)
 }
 
 /** The accessible name spoken while wiring, matching the on-screen pin labels. */

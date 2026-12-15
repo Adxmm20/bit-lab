@@ -82,6 +82,13 @@ describe('SpecTable on a phone', () => {
     await user.click(screen.getByLabelText('Previous case'))
     expect(screen.getByText('1/8 ▸')).toBeInTheDocument()
   })
+
+  it('labels the result cell so the one-row pager reads on its own', () => {
+    setViewport('phone')
+    render(<SpecTable rows={eightRows} outputs={['Y']} inputs={['A']} />)
+
+    expect(screen.getByText('Result')).toBeInTheDocument()
+  })
 })
 
 describe('SpecTable failure text', () => {

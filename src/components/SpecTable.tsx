@@ -190,6 +190,7 @@ export function SpecTable({ rows, outputs, inputs, resolved }: SpecTableProps) {
                 </td>
               ))}
               <td style={bodyCell(dense)}>
+                <span style={cellLabel}>Result</span>
                 <ResultCell row={row} outputs={outputs} resolved={resolved} />
               </td>
             </tr>

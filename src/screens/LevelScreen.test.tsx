@@ -155,6 +155,41 @@ describe('LevelScreen', () => {
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 
+  it('shows the live part count against par while building', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    expect(screen.getByTestId('parts-ticker')).toHaveTextContent('0 gates · par 1')
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    expect(screen.getByTestId('parts-ticker')).toHaveTextContent('1 gate · par 1')
+
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+    expect(screen.getByTestId('parts-ticker')).toHaveTextContent('0 gates · par 1')
+  })
+
+  it('flags the board once it is over par', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    expect(screen.getByTestId('parts-ticker')).toHaveAttribute('data-over', 'false')
+
+    await user.click(screen.getByTestId('palette-NOT'))
+    expect(screen.getByTestId('parts-ticker')).toHaveAttribute('data-over', 'true')
+  })
+
+  it('explains an unwired gate input in player language', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await user.click(screen.getByTestId('palette-NOT'))
+
+    expect(screen.getByTestId('floating-note')).toHaveTextContent(
+      "The NOT gate's input has no wire yet, so it reads 0.",
+    )
+  })
+
   it('solves the inverter when the player wires A through NOT into Y', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l2} />)
@@ -385,6 +420,19 @@ describe('LevelScreen', () => {
     await user.click(within(panel).getByRole('button', { name: /next/i }))
 
     expect(onNext).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the solved panel away when an edit un-solves the board', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l1} />)
+
+    await buildDirectWire(user)
+    await screen.findByLabelText('Level solved')
+
+    /* Undo removes the only wire, so the solve no longer stands. */
+    await user.click(screen.getByRole('button', { name: /undo/i }))
+
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
   })
 
   it('keeps the solved panel after the player edits the board again', async () => {

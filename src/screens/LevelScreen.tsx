@@ -25,6 +25,8 @@ import { Palette } from '../components/Palette'
 import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
+import { PartsTicker } from '../components/PartsTicker'
+import { gateCount } from '../game/levels/types'
 import { ConceptCard } from '../components/ConceptCard'
 import { StarRating } from '../components/StarRating'
 import { HintButton } from '../components/HintButton'
@@ -46,6 +48,23 @@ type LevelScreenProps = {
 type Armed =
   | { kind: 'gate'; gate: GateKind }
   | { kind: 'chip'; levelId: string }
+
+/**
+ * How a circuit's parts are counted in player copy: gates and chips named
+ * apart, pluralised, and "0 gates" for an empty bench.
+ */
+function partsLabelFor(circuit: Circuit): string {
+  const gates = circuit.nodes.filter(node => node.kind === 'gate').length
+  const chips = circuit.nodes.filter(node => node.kind === 'chip').length
+  return (
+    [
+      gates > 0 ? `${gates} ${gates === 1 ? 'gate' : 'gates'}` : null,
+      chips > 0 ? `${chips} ${chips === 1 ? 'chip' : 'chips'}` : null,
+    ]
+      .filter(Boolean)
+      .join(', ') || '0 gates'
+  )
+}
 
 /** No spotlight is showing; a shared empty set keeps renders stable. */
 const NO_HIGHLIGHT: Set<NodeId> = new Set()
@@ -191,8 +210,14 @@ export function LevelScreen({
         : resolved,
     [cycle, level.spec.outputs, resolved],
   )
-  /* The solved panel belongs to the player until they close it themselves. */
-  const solvedResult = solved?.result ?? null
+  /*
+   * The solved panel belongs to the player until they close it themselves — but
+   * only while the solve still stands. An edit that un-solves the board (an undo
+   * that removes a wire) turns "Solved!" into a lie, so the panel comes down
+   * with the celebration timer. Edits that keep the spec passing, like adding a
+   * part, leave it up.
+   */
+  const solvedResult = solved && result.allPass ? solved.result : null
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
   const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
@@ -475,16 +500,14 @@ export function LevelScreen({
   const passed = cycle ? 0 : allDriven ? result.rows.filter(row => row.pass).length : 0
   const total = result.rows.length
   const next = nextLevel(level.id)
-  /* Gates and chips are different parts, so the solved panel counts them apart. */
+  /*
+   * Gates and chips are different parts, so they are counted apart. The same
+   * phrasing drives the header's live ticker and the solved panel, so the two
+   * can never disagree about the board.
+   */
   const solvedCircuit = solved?.circuit ?? state.circuit
-  const gateParts = solvedCircuit.nodes.filter(node => node.kind === 'gate').length
-  const chipParts = solvedCircuit.nodes.filter(node => node.kind === 'chip').length
-  const partsLabel = [
-    gateParts > 0 ? `${gateParts} ${gateParts === 1 ? 'gate' : 'gates'}` : null,
-    chipParts > 0 ? `${chipParts} ${chipParts === 1 ? 'chip' : 'chips'}` : null,
-  ]
-    .filter(Boolean)
-    .join(', ') || '0 gates'
+  const livePartsLabel = partsLabelFor(state.circuit)
+  const livePartsCount = gateCount(state.circuit)
   const chipOptions: ChipOption[] = (level.chips ?? []).map(levelId => ({
     levelId,
     title: getLevel(levelId)?.title ?? levelId,
@@ -618,7 +641,7 @@ export function LevelScreen({
         </div>
 
         <p style={{ margin: 0, color: 'var(--lab-ink-dim)', fontFamily: 'var(--lab-font-mono)' }}>
-          {`${partsLabel} · par ${level.par}`}
+          {`${partsLabelFor(solvedCircuit)} · par ${level.par}`}
         </p>
 
         <ConceptCard name={level.concept.name} body={level.concept.body} />
@@ -750,6 +773,7 @@ export function LevelScreen({
             </button>
           ) : null}
           {level.spec.rows.length > 0 ? <CaseTicker passed={passed} total={total} /> : null}
+          <PartsTicker count={livePartsCount} label={livePartsLabel} par={level.par} />
           <HintButton
             tier={hintTier}
             level={level}
