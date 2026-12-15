@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ZOOM_STEP, zoomAt, zoomLevelOf } from '../game/zoom'
+import { ZOOM_STEP, panBox, zoomAt, zoomLevelOf } from '../game/zoom'
 import type { Point } from '../game/geometry'
 import type { Box } from '../game/intro'
 
@@ -17,7 +17,7 @@ import type { Box } from '../game/intro'
 export type BoardZoom = {
   /** The effective viewBox; null means resting (use `full`). */
   box: Box | null
-  /** 1..ZOOM_MAX, for disabled states and announcements. */
+  /** 1..ZOOM_MAX, for the buttons' disabled states. */
   level: number
   /** True when the view is zoomed past the whole bench. */
   zoomed: boolean
@@ -26,6 +26,11 @@ export type BoardZoom = {
    * Stable identity: safe in effect deps.
    */
   zoomAt: (anchor: Point | null, factor: number) => void
+  /**
+   * Pan the zoomed window by the board-space distance the fingers moved.
+   * At rest or while the camera plays, a no-op.
+   */
+  panBy: (dx: number, dy: number) => void
   zoomIn: (anchor?: Point | null) => void
   zoomOut: (anchor?: Point | null) => void
   reset: () => void
@@ -53,30 +58,49 @@ export function useBoardZoom(options: {
   /* Another level's zoom is not this level's: it reads as rest. */
   const box = zoomState.key === resetKey ? zoomState.box : null
 
-  /* Mutators read the latest values through refs, so their identities stay
-   * stable and they see state from the same tick as the gesture. */
+  /*
+   * Mutators read the slowly-changing values (full bench, enabled, key)
+   * through refs so their identities stay stable — but the box itself is
+   * read from state *inside the updaters*. A real pinch fires many moves
+   * per frame; reading it from a ref would let a burst of events replace
+   * each other instead of compounding, and the view would lag behind the
+   * fingers.
+   */
   const fullRef = useRef(full)
-  const boxRef = useRef(box)
   const enabledRef = useRef(enabled)
   const keyRef = useRef(resetKey)
   useEffect(() => {
     fullRef.current = full
-    boxRef.current = box
     enabledRef.current = enabled
     keyRef.current = resetKey
-  }, [full, box, enabled, resetKey])
+  }, [full, enabled, resetKey])
+
+  /* The box this level is currently showing; resting reads as the full bench. */
+  const currentOf = (prev: ZoomState): Box =>
+    (prev.key === keyRef.current ? prev.box : null) ?? fullRef.current
 
   const zoomAtNow = useCallback((anchor: Point | null, factor: number) => {
     if (!enabledRef.current) return
-    const current = boxRef.current ?? fullRef.current
-    const next = zoomAt(current, fullRef.current, anchor, factor)
-    /*
-     * Landed back at the whole bench: rest, don't store a full-sized box.
-     * The epsilon swallows float drift from a long pinch, so "fingers back
-     * together" really is the resting view, exactly.
-     */
-    const resting = zoomLevelOf(fullRef.current, next) <= 1 + REST_EPSILON
-    setZoomState({ key: keyRef.current, box: resting ? null : next })
+    setZoomState(prev => {
+      const next = zoomAt(currentOf(prev), fullRef.current, anchor, factor)
+      /*
+       * Landed back at the whole bench: rest, don't store a full-sized box.
+       * The epsilon swallows float drift from a long pinch, so "fingers back
+       * together" really is the resting view, exactly.
+       */
+      const resting = zoomLevelOf(fullRef.current, next) <= 1 + REST_EPSILON
+      return { key: keyRef.current, box: resting ? null : next }
+    })
+  }, [])
+
+  const panByNow = useCallback((dx: number, dy: number) => {
+    if (!enabledRef.current) return
+    setZoomState(prev => {
+      const current = prev.key === keyRef.current ? prev.box : null
+      /* Resting: the clamp pins a full-sized box to the bench anyway. */
+      if (!current) return prev
+      return { key: keyRef.current, box: panBox(current, fullRef.current, dx, dy) }
+    })
   }, [])
 
   const zoomIn = useCallback((anchor?: Point | null) => zoomAtNow(anchor ?? null, ZOOM_STEP), [zoomAtNow])
@@ -87,5 +111,5 @@ export function useBoardZoom(options: {
   const reset = useCallback(() => setZoomState({ key: keyRef.current, box: null }), [])
 
   const level = box ? zoomLevelOf(full, box) : 1
-  return { box, level, zoomed: level > 1, zoomAt: zoomAtNow, zoomIn, zoomOut, reset }
+  return { box, level, zoomed: level > 1, zoomAt: zoomAtNow, panBy: panByNow, zoomIn, zoomOut, reset }
 }

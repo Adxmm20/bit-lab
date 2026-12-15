@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ZOOM_MAX, clampZoomBox, zoomAt, zoomLevelOf } from './zoom'
+import { ZOOM_MAX, clampZoomBox, panBox, zoomAt, zoomLevelOf } from './zoom'
 import type { Box } from './intro'
 
 /**
@@ -60,6 +60,37 @@ describe('clampZoomBox', () => {
 
   it('keeps the full box exactly', () => {
     expect(clampZoomBox(full, full)).toEqual(full)
+  })
+})
+
+describe('panBox', () => {
+  /* A centred 2x window: x in [-40, 360] for this bench. */
+  const half: Box = { x: 160, y: 80, w: 400, h: 200 }
+
+  it('slides the window opposite the fingers, size untouched', () => {
+    const next = panBox(half, full, 50, 10)
+
+    expect(next.x).toBeCloseTo(110, 5)
+    expect(next.y).toBeCloseTo(70, 5)
+    expect(next.w).toBe(400)
+    expect(next.h).toBe(200)
+  })
+
+  it('clamps at the bench edge, never leaving the board', () => {
+    const next = panBox(half, full, -10000, 0)
+
+    expect(next.x).toBe(full.x + full.w - next.w)
+  })
+
+  it('panning at rest cannot move the full box', () => {
+    expect(panBox(full, full, 50, 50)).toEqual(full)
+  })
+
+  it('ignores non-finite deltas', () => {
+    for (const d of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(panBox(half, full, d, 0)).toEqual(half)
+      expect(panBox(half, full, 0, d)).toEqual(half)
+    }
   })
 })
 

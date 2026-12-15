@@ -62,6 +62,8 @@ const EDGE_SCROLL_MAX = 14
 const WHEEL_DIVISOR = 200
 /** Wheel deltas reported in lines (Firefox) are this many pixels each. */
 const LINE_MODE_SCALE = 16
+/** Wheel deltas reported in pages (Firefox) are this many pixels each. */
+const PAGE_MODE_SCALE = 100
 
 /** Direct manipulation is for fine pointers only; a phone keeps tap-to-wire. */
 const FINE_POINTER_QUERY = '(pointer: fine)'
@@ -542,11 +544,12 @@ export function Board({
   })
   const shownBox = zoom.box ?? fullBox
   /*
-   * A stable local binding for the gesture effects: the object itself is
-   * rebuilt each render, the function is not, and the effects should depend
-   * on the function alone.
+   * Stable local bindings for the gesture effects: the object itself is
+   * rebuilt each render, the functions are not, and the effects should
+   * depend on the functions alone.
    */
   const zoomTo = zoom.zoomAt
+  const zoomPan = zoom.panBy
 
   /*
    * What glows right now. The opening owns the spotlight while it plays: every
@@ -602,6 +605,10 @@ export function Board({
   const pinchPointers = useRef(new Map<number, Point>())
   /* The last two-finger distance, updated on every pinch move. */
   const pinchDist = useRef<number | null>(null)
+  /* The last pinch midpoint in board coordinates: the gesture's pan half. */
+  const pinchMid = useRef<Point | null>(null)
+  /* The pending pinch frame, when gestures are coalesced per frame. */
+  const pinchFrame = useRef<number | null>(null)
   /*
    * Where the palette drag's ghost sits: the part's top-left, already on the
    * grid so what the player sees is exactly where the part will land. Null
@@ -865,7 +872,12 @@ export function Board({
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return
       event.preventDefault()
-      const raw = event.deltaMode === 1 ? event.deltaY * LINE_MODE_SCALE : event.deltaY
+      const raw =
+        event.deltaMode === 1
+          ? event.deltaY * LINE_MODE_SCALE
+          : event.deltaMode === 2
+            ? event.deltaY * PAGE_MODE_SCALE
+            : event.deltaY
       if (!Number.isFinite(raw) || raw === 0) return
       const anchor = svgPoint(svgRef.current, event.clientX, event.clientY)
       zoomTo(anchor, Math.exp(-raw / WHEEL_DIVISOR))
@@ -876,12 +888,14 @@ export function Board({
   }, [finePointer, introCamera.active, zoomTo])
 
   /*
-   * Pinch to zoom. Two pointers on the board own the gesture: the second
-   * finger cancels any part drag in flight (a pinch must never fling a
-   * part), and the ratio of two-finger distances scales the view around the
-   * midpoint. Down events are watched in the capture phase so the pinch is
-   * known before any part's own press handler runs; moves and lifts live on
-   * the window because a finger's events can finish outside the board.
+   * Pinch to zoom and pan. Two pointers on the board own the gesture: the
+   * second finger cancels any part drag in flight (a pinch must never fling
+   * a part), the ratio of two-finger distances scales the view, and the
+   * midpoint's travel slides the window — fingers that spread zoom, fingers
+   * that move together pan. Down events are watched in the capture phase so
+   * the pinch is known before any part's own press handler runs; moves and
+   * lifts live on the window because a finger's events can finish outside
+   * the board.
    */
   useEffect(() => {
     const board = boardRef.current
@@ -908,23 +922,69 @@ export function Board({
         setBinOver(false)
       }
       pinchDist.current = pointers.size === 2 ? distance() : null
+      pinchMid.current = null
     }
 
     const onPointerMove = (event: PointerEvent) => {
       if (!pointers.has(event.pointerId)) return
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
       if (pointers.size !== 2 || pinchDist.current === null) return
+      /*
+       * The gesture is computed once per frame, from the fully-updated map.
+       * Each finger delivers its own pointermove, so computing per event
+       * would measure the spread against a half-updated map — one finger
+       * new, one stale — and the transient factors cancel only until a
+       * zoom limit clamps one leg of the pair, after which the view drifts.
+       * Where requestAnimationFrame does not exist the math runs inline, so
+       * the logic stays testable.
+       */
+      if (typeof window.requestAnimationFrame === 'function') {
+        if (pinchFrame.current === null) {
+          pinchFrame.current = window.requestAnimationFrame(applyPinch)
+        }
+        return
+      }
+      applyPinch()
+    }
+
+    /*
+     * One frame of the pinch: both fingers' positions are current, so the
+     * spread ratio and the midpoint travel are measured atomically.
+     */
+    function applyPinch() {
+      pinchFrame.current = null
+      if (pointers.size !== 2 || pinchDist.current === null) return
       const dist = distance()
       if (!Number.isFinite(dist) || dist <= 0) return
       const [a, b] = [...pointers.values()]
-      const anchor = svgPoint(svgRef.current, (a.x + b.x) / 2, (a.y + b.y) / 2)
-      zoomTo(anchor, dist / pinchDist.current)
+      const mid = svgPoint(svgRef.current, (a.x + b.x) / 2, (a.y + b.y) / 2)
+      const prev = pinchMid.current
+      /*
+       * The standard two-finger gesture, in two halves: scale around the
+       * content the *previous* midpoint held, then slide the window so that
+       * content lands under the new midpoint. Fingers spreading apart zoom;
+       * fingers moving together at a fixed spread pan — without the second
+       * half the zoomed bench would show one fixed third of itself forever.
+       */
+      zoomTo(prev ?? mid, dist / pinchDist.current)
+      if (prev && mid) zoomPan(mid.x - prev.x, mid.y - prev.y)
       pinchDist.current = dist
+      pinchMid.current = mid
     }
 
     const onPointerEnd = (event: PointerEvent) => {
       pointers.delete(event.pointerId)
-      if (pointers.size < 2) pinchDist.current = null
+      if (pointers.size === 2) {
+        /*
+         * A third finger lifted: the pinch resumes from the current spread
+         * and midpoint rather than staying dead until every finger leaves.
+         */
+        pinchDist.current = distance()
+        pinchMid.current = null
+      } else if (pointers.size < 2) {
+        pinchDist.current = null
+        pinchMid.current = null
+      }
     }
 
     /*
@@ -942,13 +1002,15 @@ export function Board({
     window.addEventListener('pointercancel', onPointerEnd)
     board.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => {
+      if (pinchFrame.current !== null) window.cancelAnimationFrame(pinchFrame.current)
+      pinchFrame.current = null
       board.removeEventListener('pointerdown', onPointerDown, true)
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerEnd)
       window.removeEventListener('pointercancel', onPointerEnd)
       board.removeEventListener('touchmove', onTouchMove)
     }
-  }, [zoomTo, stopEdgeScroll, setBinOver])
+  }, [zoomTo, zoomPan, stopEdgeScroll, setBinOver])
 
   /** Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()

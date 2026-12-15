@@ -76,7 +76,7 @@ describe('useBoardZoom', () => {
       ({ key }: { key: string }) => useBoardZoom({ full, resetKey: key, enabled: true }),
       { initialProps: { key: 'l1' } },
     )
-    const { zoomIn, zoomOut, reset, zoomAt: zoomAtFn } = result.current
+    const { zoomIn, zoomOut, reset, zoomAt: zoomAtFn, panBy } = result.current
 
     act(() => zoomIn())
     rerender({ key: 'l1' })
@@ -85,6 +85,7 @@ describe('useBoardZoom', () => {
     expect(result.current.zoomOut).toBe(zoomOut)
     expect(result.current.reset).toBe(reset)
     expect(result.current.zoomAt).toBe(zoomAtFn)
+    expect(result.current.panBy).toBe(panBy)
   })
 
   it('enabled changes without a resetKey change keep the zoom', () => {
@@ -96,5 +97,54 @@ describe('useBoardZoom', () => {
     act(() => result.current.zoomIn())
     rerender({ enabled: false })
     expect(result.current.zoomed).toBe(true)
+  })
+
+  it('a burst of mutator calls compounds instead of replacing', () => {
+    const { result } = renderHook(() => useBoardZoom({ full, resetKey: 'l1', enabled: true }))
+
+    /*
+     * A real pinch fires many moves per frame; each must build on the last
+     * one's result, or the view under-zooms behind the fingers.
+     */
+    act(() => {
+      result.current.zoomAt(null, 1.2)
+      result.current.zoomAt(null, 1.2)
+      result.current.zoomAt(null, 1.2)
+    })
+    expect(result.current.level).toBeCloseTo(1.2 ** 3, 5)
+  })
+
+  it('panBy slides the window and keeps the zoom level', () => {
+    const { result } = renderHook(() => useBoardZoom({ full, resetKey: 'l1', enabled: true }))
+
+    act(() => result.current.zoomAt(null, 2))
+    const before = { ...result.current.box! }
+
+    act(() => result.current.panBy(30, 0))
+    expect(result.current.box!.x).toBeCloseTo(before.x - 30, 5)
+    expect(result.current.box!.w).toBeCloseTo(before.w, 5)
+    expect(result.current.level).toBeCloseTo(2, 5)
+  })
+
+  it('panBy at rest is a no-op', () => {
+    const { result } = renderHook(() => useBoardZoom({ full, resetKey: 'l1', enabled: true }))
+
+    act(() => result.current.panBy(30, 0))
+    expect(result.current.box).toBeNull()
+    expect(result.current.level).toBe(1)
+  })
+
+  it('panBy is inert while the opening camera plays', () => {
+    const { result, rerender } = renderHook(
+      ({ enabled }: { enabled: boolean }) => useBoardZoom({ full, resetKey: 'l1', enabled }),
+      { initialProps: { enabled: true } },
+    )
+
+    act(() => result.current.zoomAt(null, 2))
+    const before = { ...result.current.box! }
+    rerender({ enabled: false })
+
+    act(() => result.current.panBy(30, 0))
+    expect(result.current.box).toEqual(before)
   })
 })

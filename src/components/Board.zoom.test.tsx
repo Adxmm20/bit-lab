@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Board } from './Board'
 import type { BoardState } from '../game/board'
 import { l2 } from '../game/levels/02-inverter'
@@ -120,7 +120,19 @@ describe('Board zoom gestures', () => {
     expect(viewBoxAttr()).not.toBe(zoomed)
   })
 
-  it('a two-finger pinch zooms in and ends cleanly', () => {
+  it('a Firefox page-mode ctrl+wheel tick still zooms', () => {
+    stubFinePointer()
+    render(<Board state={empty} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+    const board = screen.getByRole('group', { name: 'circuit board area' })
+    const restWidth = Number(viewBoxAttr().split(' ')[2])
+
+    /* One page of scroll is not one pixel: without the normalisation this
+     * tick is a ~0.5% zoom, i.e. dead. */
+    fireEvent.wheel(board, { deltaY: -1, ctrlKey: true, deltaMode: 2 })
+    expect(Number(viewBoxAttr().split(' ')[2])).toBeLessThan(restWidth * 0.9)
+  })
+
+  it('a two-finger pinch zooms in and ends cleanly', async () => {
     stubFinePointer()
     render(<Board state={empty} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
     const board = screen.getByRole('group', { name: 'circuit board area' })
@@ -128,10 +140,12 @@ describe('Board zoom gestures', () => {
 
     fireEvent.pointerDown(board, { pointerId: 1, clientX: 100, clientY: 100 })
     fireEvent.pointerDown(board, { pointerId: 2, clientX: 200, clientY: 100 })
-    /* Fingers spreading apart: the view magnifies. */
+    /* Fingers spreading apart: the view magnifies, on the next frame. */
     fireEvent.pointerMove(board, { pointerId: 1, clientX: 60, clientY: 100 })
     fireEvent.pointerMove(board, { pointerId: 2, clientX: 240, clientY: 100 })
-    expect(Number(viewBoxAttr().split(' ')[2])).toBeLessThan(Number(rest.split(' ')[2]))
+    await waitFor(() =>
+      expect(Number(viewBoxAttr().split(' ')[2])).toBeLessThan(Number(rest.split(' ')[2])),
+    )
 
     const pinched = viewBoxAttr()
     fireEvent.pointerUp(board, { pointerId: 1 })
@@ -141,7 +155,7 @@ describe('Board zoom gestures', () => {
     expect(viewBoxAttr()).toBe(pinched)
   })
 
-  it('drawing the fingers back together returns to rest', () => {
+  it('drawing the fingers back together returns to rest', async () => {
     stubFinePointer()
     render(<Board state={empty} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
     const board = screen.getByRole('group', { name: 'circuit board area' })
@@ -151,12 +165,13 @@ describe('Board zoom gestures', () => {
     fireEvent.pointerDown(board, { pointerId: 2, clientX: 200, clientY: 100 })
     fireEvent.pointerMove(board, { pointerId: 1, clientX: 60, clientY: 100 })
     fireEvent.pointerMove(board, { pointerId: 2, clientX: 240, clientY: 100 })
+    await waitFor(() =>
+      expect(Number(viewBoxAttr().split(' ')[2])).toBeLessThan(Number(rest.split(' ')[2])),
+    )
+
     /* And back to the original spread: the view returns to exactly rest. */
     fireEvent.pointerMove(board, { pointerId: 1, clientX: 100, clientY: 100 })
     fireEvent.pointerMove(board, { pointerId: 2, clientX: 200, clientY: 100 })
-    fireEvent.pointerUp(board, { pointerId: 1 })
-    fireEvent.pointerUp(board, { pointerId: 2 })
-
-    expect(viewBoxAttr()).toBe(rest)
+    await waitFor(() => expect(viewBoxAttr()).toBe(rest))
   })
 })

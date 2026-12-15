@@ -42,6 +42,17 @@ export function clampZoomBox(box: Box, full: Box): Box {
 }
 
 /**
+ * Slide a zoomed window by the board-space distance the fingers moved: the
+ * content follows the fingers, so the window moves the opposite way. The
+ * clamp is the pan's whole job — a player can drag the view around a zoomed
+ * bench but never off it. Non-finite deltas leave the box untouched.
+ */
+export function panBox(box: Box, full: Box, dx: number, dy: number): Box {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return box
+  return clampZoomBox({ x: box.x - dx, y: box.y - dy, w: box.w, h: box.h }, full)
+}
+
+/**
  * Zoom `box` by `factor` (above 1 zooms in, below 1 out) around `anchor`,
  * kept at the same relative spot inside the view. A null anchor uses the
  * box's own centre. Factors that are not finite or not positive leave the

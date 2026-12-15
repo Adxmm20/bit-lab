@@ -151,6 +151,9 @@ screens, so rect arithmetic works on a desktop window and silently breaks elsewh
 
 **Chromium ignores `touch-action: none` on SVG.** Touch dragging did not work at all until
 a non-passive `touchstart` guard was added on drag handles. If touch drag breaks, look there.
+Multi-finger board gestures need the same treatment on `touchmove` — non-passive, and
+`preventDefault` only while the gesture is live (≥2 pointers), so a single finger still
+pans the page and the wrapper's horizontal scroll keeps working.
 
 **A dragged part's position must be recomputed every frame.** Edge-scrolling moves the
 board under a stationary cursor; without recomputation the part drifts away from the
