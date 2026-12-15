@@ -1,17 +1,31 @@
+import { ThemeToggle } from '../components/ThemeToggle'
+import type { Theme } from '../game/progress'
+
 type TitleScreenProps = {
   onPlay: () => void
   onContinue: () => void
   hasProgress: boolean
+  /** The look on screen, for the theme toggle in the corner. */
+  theme?: Theme
+  /** Flip light/dark; the shell persists the choice. */
+  onToggleTheme?: () => void
 }
 
 /**
  * The front door: the game's name, one line of pitch, and exactly two ways in.
  * Continue only appears once there is something saved to continue.
  */
-export function TitleScreen({ onPlay, onContinue, hasProgress }: TitleScreenProps) {
+export function TitleScreen({
+  onPlay,
+  onContinue,
+  hasProgress,
+  theme,
+  onToggleTheme,
+}: TitleScreenProps) {
   return (
     <main
       style={{
+        position: 'relative',
         minHeight: '100svh',
         display: 'grid',
         placeItems: 'center',
@@ -22,6 +36,12 @@ export function TitleScreen({ onPlay, onContinue, hasProgress }: TitleScreenProp
         fontFamily: 'var(--lab-font-sans)',
       }}
     >
+      {theme && onToggleTheme ? (
+        /* The corner of the screen itself, not of the centred hero. */
+        <div style={{ position: 'absolute', top: 'var(--lab-space-4)', right: 'var(--lab-space-4)' }}>
+          <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+        </div>
+      ) : null}
       <div
         style={{
           width: '100%',
@@ -86,11 +106,11 @@ export function TitleScreen({ onPlay, onContinue, hasProgress }: TitleScreenProp
             gap: 'var(--lab-space-3)',
           }}
         >
-          <button type="button" onClick={onPlay} style={primaryButton}>
+          <button type="button" className="lab-rim" onClick={onPlay} style={primaryButton}>
             Play
           </button>
           {hasProgress ? (
-            <button type="button" onClick={onContinue} style={secondaryButton}>
+            <button type="button" className="lab-rim" onClick={onContinue} style={secondaryButton}>
               Continue
             </button>
           ) : null}
@@ -115,17 +135,25 @@ const gateChip = {
   padding: '2px 8px',
   border: '1px solid var(--lab-line)',
   borderRadius: 'var(--lab-radius-sm)',
-  background: 'var(--lab-surface)',
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   letterSpacing: '0.06em',
 }
 
+/*
+ * Glass buttons: the primary carries a warm border, the secondary a plain
+ * thin one; the amber rim (from .lab-rim, on hover) does the lighting.
+ */
 const primaryButton = {
   padding: '12px 32px',
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-accent)',
-  background: 'var(--lab-accent)',
-  color: 'var(--lab-accent-ink)',
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
+  color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontSize: 16,
   fontWeight: 700,
@@ -136,7 +164,9 @@ const secondaryButton = {
   padding: '12px 32px',
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-line-strong)',
-  background: 'transparent',
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontSize: 16,

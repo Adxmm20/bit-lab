@@ -1,32 +1,46 @@
 /*
  * Design tokens for the lab.
  *
- * The default look is the Lab Bench: a warm off-white workbench, white parts,
- * muted slate wires, teal actions and amber reserved for "live / on". A dark
- * drafting-board variant follows the operating system.
+ * Two themes, one language: dark-mode glassmorphism with an amber rim glow
+ * for interactive states, and a light-glass variant of the same rules.
+ * Surfaces are translucent charcoal (dark) or translucent white (light)
+ * with a 12px frosted blur and ultra-thin borders; interactive elements
+ * carry the Amber Rim Glow — a thin warm line along the top edge plus a
+ * soft downward bleed — strictly on hover, focus, and active/selected
+ * states, never at rest. Inactive text is muted grey; active text is the
+ * theme's full ink.
+ *
+ * On the board itself the amber fill-and-halo still means live/on (lit
+ * bulbs, live wires). The two ambers never share a shape: the rim is a
+ * top-edge line on HTML chrome, the live signal is a fill on a part.
  *
  * Components must reach for these variables instead of hard-coding hex.
+ * The board's SVG parts keep solid fills (SVG has no backdrop-filter);
+ * --lab-surface is that solid part colour, --lab-glass is the panel fill.
  */
+
 :root {
   color-scheme: light;
 
-  /* Surfaces */
+  /* Light glass: the old warm bench, now translucent and frosted. */
   --lab-bg: #f7f4ed;
   --lab-board: #fbfaf6;
   --lab-grid: #e2ddd0;
   --lab-surface: #ffffff;
   --lab-surface-raised: #f1ece1;
+  --lab-glass: rgba(255, 255, 255, 0.72);
+  --lab-blur: blur(12px);
   --lab-line: #d6cfbe;
   --lab-line-strong: #a8a08c;
 
-  /* Ink */
+  /* Ink. Dim ink still carries the level brief and hints, so it must clear
+     WCAG AA (>= 4.5:1) on the bench and on the glass cards. */
   --lab-ink: #3f3a33;
-  /* Dim ink still carries the level brief and hints, so it must clear WCAG AA
-     (>= 4.5:1) on the bench and on the white surface cards. */
   --lab-ink-dim: #6b6357;
 
-  /* Signal. Amber means live/on; actions are teal. */
-  --lab-accent: #0f766e;
+  /* Signal. Amber is the accent: the rim glow, the focus ring, the live
+     board signals. Actions are no longer teal — active is the rim. */
+  --lab-accent: #b45309;
   --lab-accent-ink: #ffffff;
   --lab-bulb-on: #f59e0b;
   --lab-bulb-off: #d6cfbe;
@@ -35,14 +49,20 @@
   --lab-fail: #b91c1c;
   --lab-fail-tint: rgba(185, 28, 28, 0.14);
 
+  /* The Amber Rim Glow: identical in both themes. The rim is a gradient
+     line along the very top edge; the bleed is a soft glow projected
+     slightly downward into the surface. */
+  --lab-rim: linear-gradient(90deg, transparent, #fbbf24, transparent);
+  --lab-rim-bleed: radial-gradient(ellipse at top, rgba(251, 191, 36, 0.15), transparent 70%);
+
   /* Parts sit on the bench: a soft shadow makes them read as objects. */
   --lab-part-shadow: drop-shadow(0 2px 3px rgba(60, 50, 30, 0.18));
   /* A part being dragged lifts off the bench. */
   --lab-part-lift: drop-shadow(0 8px 14px rgba(60, 50, 30, 0.28));
 
-  /* Pin halos: grey advertises a valid target, teal marks the wire in hand. */
+  /* Pin halos: grey advertises a valid target, amber marks the wire in hand. */
   --lab-halo-grey: rgba(168, 160, 140, 0.32);
-  --lab-halo-accent: rgba(15, 118, 110, 0.22);
+  --lab-halo-accent: rgba(180, 83, 9, 0.2);
 
   /* Type */
   --lab-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -59,38 +79,143 @@
   --lab-radius-md: 8px;
 }
 
-/* Dark variant: a drafting-board navy, never the old near-black slate. */
+/* The chosen theme wins over the OS. App.tsx always sets data-theme. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Dark glass: deep translucent charcoal over the page. */
+  --lab-bg: #0a0c12;
+  --lab-board: #12151f;
+  --lab-grid: #1c2130;
+  /* SVG parts: solid — the board cannot blur, so parts read as objects. */
+  --lab-surface: #1e2534;
+  /* Dark enough that the muted grey stays AA-readable on it (tokens.test). */
+  --lab-surface-raised: #232a40;
+  --lab-glass: rgba(18, 20, 28, 0.7);
+  --lab-blur: blur(12px);
+  --lab-line: rgba(255, 255, 255, 0.08);
+  --lab-line-strong: rgba(255, 255, 255, 0.16);
+
+  /* Muted cool grey at rest; crisp white when active (see .lab-rim). */
+  --lab-ink: #ffffff;
+  --lab-ink-dim: #8e92a4;
+
+  --lab-accent: #fbbf24;
+  --lab-accent-ink: #201803;
+  --lab-bulb-on: #fbbf24;
+  --lab-bulb-off: #2e3a52;
+  --lab-bulb-glow: rgba(251, 191, 36, 0.4);
+  --lab-pass: #4ade80;
+  --lab-fail: #f87171;
+  --lab-fail-tint: rgba(248, 113, 113, 0.16);
+
+  /* No shadow in the dark: the lighter outline does that job instead. */
+  --lab-part-shadow: none;
+  --lab-part-lift: drop-shadow(0 0 6px rgba(251, 191, 36, 0.35));
+
+  --lab-halo-grey: rgba(142, 146, 164, 0.28);
+  --lab-halo-accent: rgba(251, 191, 36, 0.22);
+}
+
+/*
+ * Before React mounts (and whenever no choice is stored), the OS decides.
+ * Duplicates the dark block above; CSS cannot share rules between a media
+ * query and an attribute selector, and this file is the one place colours
+ * live, so the duplication is contained and deliberate.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     color-scheme: dark;
 
-    --lab-bg: #0b1622;
-    --lab-board: #12233a;
-    --lab-grid: #1d3550;
-    --lab-surface: #1a2f49;
-    --lab-surface-raised: #16304a;
-    --lab-line: #24405c;
-    --lab-line-strong: #4a6b8a;
+    --lab-bg: #0a0c12;
+    --lab-board: #12151f;
+    --lab-grid: #1c2130;
+    --lab-surface: #1e2534;
+    --lab-surface-raised: #232a40;
+    --lab-glass: rgba(18, 20, 28, 0.7);
+    --lab-blur: blur(12px);
+    --lab-line: rgba(255, 255, 255, 0.08);
+    --lab-line-strong: rgba(255, 255, 255, 0.16);
 
-    --lab-ink: #e6eef7;
-    --lab-ink-dim: #9db4cb;
+    --lab-ink: #ffffff;
+    --lab-ink-dim: #8e92a4;
 
-    --lab-accent: #2dd4bf;
-    --lab-accent-ink: #06231f;
+    --lab-accent: #fbbf24;
+    --lab-accent-ink: #201803;
     --lab-bulb-on: #fbbf24;
-    --lab-bulb-off: #24405c;
+    --lab-bulb-off: #2e3a52;
     --lab-bulb-glow: rgba(251, 191, 36, 0.4);
     --lab-pass: #4ade80;
     --lab-fail: #f87171;
     --lab-fail-tint: rgba(248, 113, 113, 0.16);
 
-    /* No shadow in the dark: the lighter outline does that job instead. */
     --lab-part-shadow: none;
-    --lab-part-lift: drop-shadow(0 0 6px rgba(45, 212, 191, 0.4));
+    --lab-part-lift: drop-shadow(0 0 6px rgba(251, 191, 36, 0.35));
 
-    --lab-halo-grey: rgba(157, 180, 203, 0.3);
-    --lab-halo-accent: rgba(45, 212, 191, 0.24);
+    --lab-halo-grey: rgba(142, 146, 164, 0.28);
+    --lab-halo-accent: rgba(251, 191, 36, 0.22);
   }
+}
+
+/*
+ * The Amber Rim Glow. Add `lab-rim` to any interactive element: at rest it
+ * draws nothing; on hover, keyboard focus, or an active/selected state
+ * (aria-pressed / aria-expanded) the top edge lights and a soft glow bleeds
+ * down into the surface, both easing in over 200ms. Active text also lifts
+ * to the theme's full ink — the !important is needed because these controls
+ * set their text colour inline.
+ */
+.lab-rim {
+  position: relative;
+}
+
+.lab-rim::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--lab-rim);
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lab-rim::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--lab-rim-bleed);
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 200ms ease;
+  /* Behind the content, above the surface fill. */
+  z-index: -1;
+  pointer-events: none;
+}
+
+.lab-rim:hover::before,
+.lab-rim:focus-visible::before,
+.lab-rim[aria-pressed='true']::before,
+.lab-rim[aria-expanded='true']::before,
+.lab-rim[data-active='true']::before,
+.lab-rim:hover::after,
+.lab-rim:focus-visible::after,
+.lab-rim[aria-pressed='true']::after,
+.lab-rim[aria-expanded='true']::after,
+.lab-rim[data-active='true']::after {
+  opacity: 1;
+}
+
+.lab-rim:hover,
+.lab-rim:focus-visible,
+.lab-rim[aria-pressed='true'],
+.lab-rim[aria-expanded='true'],
+.lab-rim[data-active='true'] {
+  color: var(--lab-ink) !important;
 }
 
 /* A part on the bench: soft shadow in the light, flat in the dark. */
@@ -217,7 +342,8 @@
 
 /*
  * Reduced motion: the pulse becomes an instant state change. No wire, bulb or
- * part may animate or move.
+ * part may animate or move, and the rim light appears instantly rather than
+ * easing in.
  */
 @media (prefers-reduced-motion: reduce) {
   .wire-pulse {
@@ -237,13 +363,19 @@
   .lab-shake {
     animation: none;
   }
+
+  .lab-rim::before,
+  .lab-rim::after {
+    transition: none;
+  }
 }
 
 /*
  * The delete bin. It is an HTML overlay pinned to the board's top-right, so it
  * keeps one size no matter what the board's viewBox is, and it stays put when
  * the phone board scrolls sideways. 44px is the touch target; the drawn bin
- * inside is 24px.
+ * inside is 24px. Dark glass like the rest of the chrome; the rim glows on
+ * hover, and a part held over it turns the whole control red.
  */
 .lab-bin {
   position: absolute;
@@ -257,7 +389,9 @@
   padding: 0;
   border: 1px solid var(--lab-line-strong);
   border-radius: 10px;
-  background: var(--lab-surface);
+  background: var(--lab-glass);
+  backdrop-filter: var(--lab-blur);
+  -webkit-backdrop-filter: var(--lab-blur);
   color: var(--lab-ink-dim);
   cursor: pointer;
   transition:

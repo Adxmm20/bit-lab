@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { loadProgress, saveProgress, mergeResult, PROGRESS_KEY } from './progress'
+import {
+  loadProgress,
+  saveProgress,
+  mergeResult,
+  readTheme,
+  writeTheme,
+  PROGRESS_KEY,
+  THEME_KEY,
+} from './progress'
 import type { Progress } from './progress'
 import type { LevelResult } from './scoring'
 
@@ -113,5 +121,50 @@ describe('mergeResult', () => {
     } as LevelResult
 
     expect(mergeResult(empty, unsolved)).toEqual(empty)
+  })
+})
+
+describe('theme storage', () => {
+  it('round-trips a chosen theme', () => {
+    const storage = fakeStorage()
+    writeTheme(storage, 'dark')
+    expect(readTheme(storage)).toBe('dark')
+
+    writeTheme(storage, 'light')
+    expect(readTheme(storage)).toBe('light')
+  })
+
+  it('returns null when the player never chose, so the OS decides', () => {
+    expect(readTheme(fakeStorage())).toBeNull()
+  })
+
+  it('a corrupt or unknown value reads as no choice rather than crashing', () => {
+    expect(readTheme(fakeStorage({ [THEME_KEY]: 'purple' }))).toBeNull()
+    expect(readTheme(fakeStorage({ [THEME_KEY]: '' }))).toBeNull()
+
+    const broken: Storage = {
+      ...fakeStorage(),
+      getItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(readTheme(broken)).toBeNull()
+  })
+
+  it('a failing write must never break play', () => {
+    const broken: Storage = {
+      ...fakeStorage(),
+      setItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    expect(() => writeTheme(broken, 'dark')).not.toThrow()
+  })
+
+  it('keeps the theme in its own key, apart from progress', () => {
+    const storage = fakeStorage()
+    writeTheme(storage, 'dark')
+    expect(storage.getItem(THEME_KEY)).toBe('"dark"')
+    expect(storage.getItem(PROGRESS_KEY)).toBeNull()
   })
 })

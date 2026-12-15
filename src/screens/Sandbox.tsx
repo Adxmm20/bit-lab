@@ -8,6 +8,8 @@ import { evaluateCircuit } from '../engine/evaluate'
 import { Board, gateHeight, specNodes } from '../components/Board'
 import { Bin } from '../components/Bin'
 import { Palette } from '../components/Palette'
+import { ThemeToggle } from '../components/ThemeToggle'
+import type { Theme } from '../game/progress'
 import { useViewport } from '../hooks/useViewport'
 
 /** Every gate the engine knows, because there is no level to withhold any. */
@@ -76,6 +78,10 @@ function interactiveReducer(state: BoardState, action: BoardAction): BoardState 
 type SandboxProps = {
   /** Leave the bench for the level map. */
   onBack?: () => void
+  /** The look on screen, for the theme toggle in the corner. */
+  theme?: Theme
+  /** Flip light/dark; the shell persists the choice. */
+  onToggleTheme?: () => void
 }
 
 /**
@@ -83,7 +89,7 @@ type SandboxProps = {
  * stars, no truth table and no progress write. The bulbs still light live, so
  * flipping a switch or wiring a gate shows its answer immediately.
  */
-export function Sandbox({ onBack }: SandboxProps) {
+export function Sandbox({ onBack, theme, onToggleTheme }: SandboxProps) {
   const viewport = useViewport()
   const [state, dispatch] = useReducer(interactiveReducer, undefined, initialBoard)
   const [values, setValues] = useState<Record<string, Bit>>(zeroInputs)
@@ -216,21 +222,25 @@ export function Sandbox({ onBack }: SandboxProps) {
           }}
         >
           {onBack ? (
-            <button type="button" onClick={onBack} style={secondaryButton}>
+            <button type="button" className="lab-rim" onClick={onBack} style={secondaryButton}>
               All levels
             </button>
           ) : null}
           <button
             type="button"
+            className="lab-rim"
             onClick={() => dispatch({ type: 'UNDO' })}
             disabled={state.history.length === 0}
             style={secondaryButton}
           >
             Undo
           </button>
-          <button type="button" onClick={reset} style={secondaryButton}>
+          <button type="button" className="lab-rim" onClick={reset} style={secondaryButton}>
             Reset
           </button>
+          {theme && onToggleTheme ? (
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          ) : null}
         </div>
       </header>
 
@@ -318,7 +328,10 @@ const secondaryButton = {
   padding: '8px 16px',
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-line-strong)',
-  background: 'transparent',
+  /* Glass with the amber rim on hover via .lab-rim. */
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,

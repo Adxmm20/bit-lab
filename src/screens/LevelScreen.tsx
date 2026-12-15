@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useReducer, useRef, useState } from 'reac
 import type { Bit, Circuit, GateKind, NodeId } from '../engine/types'
 import { gateCount, type Level } from '../game/levels/types'
 import type { BoardAction, BoardState, DragPart } from '../game/board'
+import type { Theme } from '../game/progress'
 import {
   CHIP_STEP_X,
   CHIP_W,
@@ -22,6 +23,7 @@ import { nextLevel } from '../game/navigation'
 import { Board, gateHeight, specNodes } from '../components/Board'
 import { Bin } from '../components/Bin'
 import { Palette } from '../components/Palette'
+import { ThemeToggle } from '../components/ThemeToggle'
 import type { ChipOption } from '../components/Palette'
 import { SpecTable } from '../components/SpecTable'
 import { CaseTicker } from '../components/CaseTicker'
@@ -41,6 +43,10 @@ type LevelScreenProps = {
   onBack?: () => void
   /** A solved run, so the shell can merge it into saved progress. */
   onSolved?: (result: LevelResult) => void
+  /** The look on screen, for the theme toggle in the header. */
+  theme?: Theme
+  /** Flip light/dark; the shell persists the choice. */
+  onToggleTheme?: () => void
 }
 
 /** A palette part waiting for the player's next board tap. */
@@ -158,6 +164,8 @@ export function LevelScreen({
   onNext,
   onBack,
   onSolved,
+  theme,
+  onToggleTheme,
 }: LevelScreenProps) {
   const viewport = useViewport()
   const [state, dispatch] = useReducer(interactiveReducer, level, initialBoard)
@@ -581,11 +589,10 @@ export function LevelScreen({
         position: 'sticky',
         bottom: 0,
         zIndex: 10,
-        background: 'var(--lab-surface-raised)',
-        border: '1px solid var(--lab-line)',
-        borderRadius: 'var(--lab-radius-md)',
+        /* The palette inside is itself the glass panel; the sheet only
+           provides the sticky behaviour and the lift shadow. */
         overflowX: 'auto',
-        boxShadow: '0 -6px 18px -12px rgba(60, 50, 30, 0.45)',
+        boxShadow: '0 -6px 18px -12px rgba(0, 0, 0, 0.55)',
       }}
     >
       {palette}
@@ -670,7 +677,10 @@ export function LevelScreen({
           display: 'flex',
           flexDirection: 'column',
           gap: 'var(--lab-space-3)',
-          background: 'var(--lab-surface)',
+          /* A glass panel: the celebration sits on frosted glass. */
+          background: 'var(--lab-glass)',
+          backdropFilter: 'var(--lab-blur)',
+          WebkitBackdropFilter: 'var(--lab-blur)',
           border: '1px solid var(--lab-accent)',
           borderRadius: 'var(--lab-radius-md)',
           padding: 'var(--lab-space-4)',
@@ -695,10 +705,20 @@ export function LevelScreen({
         <ConceptCard name={level.concept.name} body={level.concept.body} />
 
         <div style={{ display: 'flex', gap: 'var(--lab-space-2)', justifyContent: 'flex-end' }}>
-          <button type="button" onClick={() => setSolved(null)} style={secondaryButton}>
+          <button
+            type="button"
+            className="lab-rim"
+            onClick={() => setSolved(null)}
+            style={secondaryButton}
+          >
             Close
           </button>
-          <button type="button" onClick={() => onNext?.(next)} style={primaryButton}>
+          <button
+            type="button"
+            className="lab-rim"
+            onClick={() => onNext?.(next)}
+            style={primaryButton}
+          >
             {next ? 'Next' : 'Back to map'}
           </button>
         </div>
@@ -715,7 +735,10 @@ export function LevelScreen({
       <section
         aria-label="Truth table"
         style={{
-          background: 'var(--lab-surface)',
+          /* A glass panel: frosted, translucent, thin-edged. */
+          background: 'var(--lab-glass)',
+          backdropFilter: 'var(--lab-blur)',
+          WebkitBackdropFilter: 'var(--lab-blur)',
           border: '1px solid var(--lab-line)',
           borderRadius: 'var(--lab-radius-md)',
           padding: 'var(--lab-space-3)',
@@ -816,7 +839,7 @@ export function LevelScreen({
           }}
         >
           {onBack ? (
-            <button type="button" onClick={onBack} style={secondaryButton}>
+            <button type="button" className="lab-rim" onClick={onBack} style={secondaryButton}>
               All levels
             </button>
           ) : null}
@@ -832,15 +855,19 @@ export function LevelScreen({
           />
           <button
             type="button"
+            className="lab-rim"
             onClick={() => dispatch({ type: 'UNDO' })}
             disabled={state.history.length === 0}
             style={secondaryButton}
           >
             Undo
           </button>
-          <button type="button" onClick={reset} style={secondaryButton}>
+          <button type="button" className="lab-rim" onClick={reset} style={secondaryButton}>
             Reset
           </button>
+          {theme && onToggleTheme ? (
+            <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+          ) : null}
         </div>
       </header>
 
@@ -878,9 +905,12 @@ export function LevelScreen({
 const primaryButton = {
   padding: '8px 16px',
   borderRadius: 'var(--lab-radius-sm)',
+  /* Glass with a warm border; the amber rim glows on hover via .lab-rim. */
   border: '1px solid var(--lab-accent)',
-  background: 'var(--lab-accent)',
-  color: 'var(--lab-accent-ink)',
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
+  color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,
   cursor: 'pointer',
@@ -890,7 +920,9 @@ const secondaryButton = {
   padding: '8px 16px',
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-line-strong)',
-  background: 'transparent',
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,

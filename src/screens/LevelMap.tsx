@@ -1,14 +1,19 @@
 import type { Level } from '../game/levels/types'
 import { LEVELS } from '../game/levels'
-import type { Progress } from '../game/progress'
+import type { Progress, Theme } from '../game/progress'
 import { isSandboxUnlocked, isSolved, isUnlocked, nextToPlay } from '../game/navigation'
 import { StarRating } from '../components/StarRating'
+import { ThemeToggle } from '../components/ThemeToggle'
 
 type LevelMapProps = {
   progress: Progress
   onOpen: (levelId: string) => void
   onOpenSandbox?: () => void
   onBack?: () => void
+  /** The look on screen, for the theme toggle in the corner. */
+  theme?: Theme
+  /** Flip light/dark; the shell persists the choice. */
+  onToggleTheme?: () => void
 }
 
 type Chapter = {
@@ -30,7 +35,14 @@ const CHAPTERS: Chapter[] = [
  * The level select. Locked levels stay on the page, greyed out, so the player
  * can see the road ahead instead of wondering where the game went.
  */
-export function LevelMap({ progress, onOpen, onOpenSandbox, onBack }: LevelMapProps) {
+export function LevelMap({
+  progress,
+  onOpen,
+  onOpenSandbox,
+  onBack,
+  theme,
+  onToggleTheme,
+}: LevelMapProps) {
   const nextUp = nextToPlay(progress)
   const solvedCount = LEVELS.filter(level => isSolved(level.id, progress)).length
   const starCount = LEVELS.reduce(
@@ -57,13 +69,23 @@ export function LevelMap({ progress, onOpen, onOpenSandbox, onBack }: LevelMapPr
       }}
     >
       <header style={{ display: 'flex', flexDirection: 'column', gap: 'var(--lab-space-3)' }}>
-        {onBack ? (
-          <div>
-            <button type="button" onClick={onBack} style={backButton}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 'var(--lab-space-2)',
+          }}
+        >
+          {onBack ? (
+            <button type="button" className="lab-rim" onClick={onBack} style={backButton}>
               <span aria-hidden="true">←</span> Back
             </button>
-          </div>
-        ) : null}
+          ) : (
+            <span aria-hidden="true" />
+          )}
+          {theme && onToggleTheme ? <ThemeToggle theme={theme} onToggle={onToggleTheme} /> : null}
+        </div>
 
         <div
           style={{
@@ -163,8 +185,10 @@ function LevelTile({ level, progress, onOpen, nextUp }: LevelTileProps) {
   return (
     <button
       type="button"
+      className="lab-rim"
       onClick={() => onOpen(level.id)}
       disabled={!unlocked}
+      data-active={nextUp ? 'true' : undefined}
       style={{
         ...tile,
         ...(nextUp ? nextTile : null),
@@ -197,6 +221,7 @@ function SandboxTile({ progress, onOpen }: { progress: Progress; onOpen?: () => 
   return (
     <button
       type="button"
+      className="lab-rim"
       onClick={onOpen}
       disabled={!unlocked}
       style={{
@@ -228,7 +253,9 @@ const backButton = {
   padding: '6px 12px',
   borderRadius: 'var(--lab-radius-sm)',
   border: '1px solid var(--lab-line)',
-  background: 'transparent',
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink-dim)',
   fontFamily: 'var(--lab-font-mono)',
   fontSize: 13,
@@ -267,15 +294,18 @@ const tile = {
   padding: 'var(--lab-space-3)',
   borderRadius: 'var(--lab-radius-md)',
   border: '1px solid var(--lab-line)',
-  background: 'var(--lab-surface)',
+  /* A glass tile: frosted, translucent, thin-edged. */
+  background: 'var(--lab-glass)',
+  backdropFilter: 'var(--lab-blur)',
+  WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   textAlign: 'left' as const,
   cursor: 'pointer',
 }
 
+/* "Next up" is a selected state: a warm border plus the always-on rim. */
 const nextTile = {
   border: '1px solid var(--lab-accent)',
-  boxShadow: '0 0 0 1px var(--lab-accent), 0 8px 24px -12px var(--lab-accent)',
 }
 
 const lockedTile = {

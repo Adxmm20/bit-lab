@@ -1,7 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { LevelResult } from './game/scoring'
-import type { Progress } from './game/progress'
-import { getBrowserStorage, loadProgress, mergeResult, saveProgress } from './game/progress'
+import type { Progress, Theme } from './game/progress'
+import {
+  getBrowserStorage,
+  loadProgress,
+  mergeResult,
+  readTheme,
+  saveProgress,
+  writeTheme,
+} from './game/progress'
 import { getLevel } from './game/levels'
 import type { Screen } from './game/navigation'
 import { nextToPlay } from './game/navigation'
@@ -18,6 +25,21 @@ function hasSavedProgress(progress: Progress): boolean {
 }
 
 /**
+ * The OS preference, guarded: matchMedia does not exist everywhere (jsdom,
+ * older embeddable browsers), and the game falls back to light, its birth
+ * palette, rather than guessing.
+ */
+function prefersDark(): boolean {
+  try {
+    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false
+  } catch {
+    return false
+  }
+}
+
+/**
  * The composition root. It owns the progress file and the screen state
  * machine; every screen below it is pure and receives what it needs.
  */
@@ -27,7 +49,22 @@ function App() {
   const [progress, setProgress] = useState<Progress>(() =>
     storage ? loadProgress(storage) : EMPTY_PROGRESS,
   )
+  /* The player's chosen look, or the OS's when they never chose. */
+  const [theme, setTheme] = useState<Theme>(() =>
+    storage ? (readTheme(storage) ?? (prefersDark() ? 'dark' : 'light')) : 'light',
+  )
   const [screen, setScreen] = useState<Screen>({ name: 'title' })
+
+  /* The tokens follow the theme: one attribute on the root drives them all. */
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    if (storage) writeTheme(storage, next)
+  }
 
   function openLevel(levelId: string) {
     setScreen({ name: 'level', levelId })
@@ -59,6 +96,8 @@ function App() {
           onBack={openMap}
           onSolved={handleSolved}
           onNext={next => (next ? openLevel(next.id) : openMap())}
+          theme={theme}
+          onToggleTheme={toggleTheme}
         />
       )
     }
@@ -71,12 +110,14 @@ function App() {
         onOpen={openLevel}
         onOpenSandbox={() => setScreen({ name: 'sandbox' })}
         onBack={() => setScreen({ name: 'title' })}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
     )
   }
 
   if (screen.name === 'sandbox') {
-    return <Sandbox onBack={openMap} />
+    return <Sandbox onBack={openMap} theme={theme} onToggleTheme={toggleTheme} />
   }
 
   return (
@@ -84,6 +125,8 @@ function App() {
       hasProgress={hasSavedProgress(progress)}
       onPlay={play}
       onContinue={openMap}
+      theme={theme}
+      onToggleTheme={toggleTheme}
     />
   )
 }
