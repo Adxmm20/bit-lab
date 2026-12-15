@@ -98,3 +98,65 @@ describe('Board zoom controls', () => {
     expect(screen.getByTestId('zoom-reset')).toBeDisabled()
   })
 })
+
+describe('Board zoom gestures', () => {
+  it('ctrl+wheel zooms in, plain wheel does not', () => {
+    stubFinePointer()
+    render(<Board state={empty} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+    const board = screen.getByRole('group', { name: 'circuit board area' })
+    const rest = viewBoxAttr()
+
+    fireEvent.wheel(board, { deltaY: -200, ctrlKey: true })
+    expect(Number(viewBoxAttr().split(' ')[2])).toBeLessThan(Number(rest.split(' ')[2]))
+
+    /* A plain wheel is the page's, not the board's. */
+    fireEvent.wheel(board, { deltaY: -200 })
+    expect(viewBoxAttr()).not.toBe(rest)
+    const zoomed = viewBoxAttr()
+
+    /* And a ctrl wheel back out returns to exactly the resting box. */
+    fireEvent.wheel(board, { deltaY: 400, ctrlKey: true })
+    expect(viewBoxAttr()).toBe(rest)
+    expect(viewBoxAttr()).not.toBe(zoomed)
+  })
+
+  it('a two-finger pinch zooms in and ends cleanly', () => {
+    stubFinePointer()
+    render(<Board state={empty} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+    const board = screen.getByRole('group', { name: 'circuit board area' })
+    const rest = viewBoxAttr()
+
+    fireEvent.pointerDown(board, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerDown(board, { pointerId: 2, clientX: 200, clientY: 100 })
+    /* Fingers spreading apart: the view magnifies. */
+    fireEvent.pointerMove(board, { pointerId: 1, clientX: 60, clientY: 100 })
+    fireEvent.pointerMove(board, { pointerId: 2, clientX: 240, clientY: 100 })
+    expect(Number(viewBoxAttr().split(' ')[2])).toBeLessThan(Number(rest.split(' ')[2]))
+
+    const pinched = viewBoxAttr()
+    fireEvent.pointerUp(board, { pointerId: 1 })
+    fireEvent.pointerUp(board, { pointerId: 2 })
+    /* The gesture ended: stray moves of a lifted finger do nothing. */
+    fireEvent.pointerMove(board, { pointerId: 1, clientX: 500, clientY: 500 })
+    expect(viewBoxAttr()).toBe(pinched)
+  })
+
+  it('drawing the fingers back together returns to rest', () => {
+    stubFinePointer()
+    render(<Board state={empty} dispatch={vi.fn()} level={l3} highlight={new Set()} />)
+    const board = screen.getByRole('group', { name: 'circuit board area' })
+    const rest = viewBoxAttr()
+
+    fireEvent.pointerDown(board, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerDown(board, { pointerId: 2, clientX: 200, clientY: 100 })
+    fireEvent.pointerMove(board, { pointerId: 1, clientX: 60, clientY: 100 })
+    fireEvent.pointerMove(board, { pointerId: 2, clientX: 240, clientY: 100 })
+    /* And back to the original spread: the view returns to exactly rest. */
+    fireEvent.pointerMove(board, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(board, { pointerId: 2, clientX: 200, clientY: 100 })
+    fireEvent.pointerUp(board, { pointerId: 1 })
+    fireEvent.pointerUp(board, { pointerId: 2 })
+
+    expect(viewBoxAttr()).toBe(rest)
+  })
+})

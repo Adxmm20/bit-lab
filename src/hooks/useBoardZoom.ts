@@ -31,6 +31,9 @@ export type BoardZoom = {
   reset: () => void
 }
 
+/** A pinch that lands within a hair of 1x is resting, not 1.0000001x. */
+const REST_EPSILON = 1e-6
+
 export function useBoardZoom(options: {
   full: Box
   /** Changing this key resets the zoom (the board passes the level id). */
@@ -59,8 +62,12 @@ export function useBoardZoom(options: {
     if (!enabledRef.current) return
     const current = boxRef.current ?? fullRef.current
     const next = zoomAt(current, fullRef.current, anchor, factor)
-    /* Landed back at the whole bench: rest, don't store a full-sized box. */
-    setBox(zoomLevelOf(fullRef.current, next) <= 1 ? null : next)
+    /*
+     * Landed back at the whole bench: rest, don't store a full-sized box.
+     * The epsilon swallows float drift from a long pinch, so "fingers back
+     * together" really is the resting view, exactly.
+     */
+    setBox(zoomLevelOf(fullRef.current, next) <= 1 + REST_EPSILON ? null : next)
   }, [])
 
   const zoomIn = useCallback((anchor?: Point | null) => zoomAtNow(anchor ?? null, ZOOM_STEP), [zoomAtNow])

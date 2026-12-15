@@ -58,6 +58,11 @@ const EDGE_SCROLL_THRESHOLD = 60
 /** Fastest edge scroll, in CSS pixels per animation frame. */
 const EDGE_SCROLL_MAX = 14
 
+/** Ctrl+scroll sensitivity: a wheel delta of this much is one e-fold. */
+const WHEEL_DIVISOR = 200
+/** Wheel deltas reported in lines (Firefox) are this many pixels each. */
+const LINE_MODE_SCALE = 16
+
 /** Direct manipulation is for fine pointers only; a phone keeps tap-to-wire. */
 const FINE_POINTER_QUERY = '(pointer: fine)'
 
@@ -585,6 +590,13 @@ export function Board({
   const [overBin, setOverBin] = useState(false)
   const binOverCallback = useRef(onDragOverBin)
   /*
+   * The pointers currently on the board, for pinch-to-zoom. A map, not a
+   * count: the gesture needs two positions to measure a spreading distance.
+   */
+  const pinchPointers = useRef(new Map<number, Point>())
+  /* The last two-finger distance, updated on every pinch move. */
+  const pinchDist = useRef<number | null>(null)
+  /*
    * Where the palette drag's ghost sits: the part's top-left, already on the
    * grid so what the player sees is exactly where the part will land. Null
    * whenever the pointer is off the bench.
@@ -832,6 +844,106 @@ export function Board({
     return () => board.removeEventListener('touchstart', onTouchStart)
   }, [])
 
+  /*
+   * Ctrl+scroll zooms at the cursor — and a trackpad pinch, which Chromium
+   * reports as a ctrl wheel, rides the same listener for free. A plain
+   * scroll is never claimed: it stays the page's. The listener is
+   * non-passive so the browser's own ctrl+wheel page zoom can be prevented,
+   * and it exists only where a fine pointer does, while the opening camera
+   * is not playing.
+   */
+  useEffect(() => {
+    const board = boardRef.current
+    if (!board || !finePointer || introCamera.active) return
+
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      const raw = event.deltaMode === 1 ? event.deltaY * LINE_MODE_SCALE : event.deltaY
+      if (!Number.isFinite(raw) || raw === 0) return
+      const anchor = svgPoint(svgRef.current, event.clientX, event.clientY)
+      zoom.zoomAt(anchor, Math.exp(-raw / WHEEL_DIVISOR))
+    }
+
+    board.addEventListener('wheel', onWheel, { passive: false })
+    return () => board.removeEventListener('wheel', onWheel)
+  }, [finePointer, introCamera.active, zoom.zoomAt])
+
+  /*
+   * Pinch to zoom. Two pointers on the board own the gesture: the second
+   * finger cancels any part drag in flight (a pinch must never fling a
+   * part), and the ratio of two-finger distances scales the view around the
+   * midpoint. Down events are watched in the capture phase so the pinch is
+   * known before any part's own press handler runs; moves and lifts live on
+   * the window because a finger's events can finish outside the board.
+   */
+  useEffect(() => {
+    const board = boardRef.current
+    if (!board) return
+    const pointers = pinchPointers.current
+
+    const distance = (): number => {
+      const [a, b] = [...pointers.values()]
+      return Math.hypot(a.x - b.x, a.y - b.y)
+    }
+
+    const onPointerDown = (event: PointerEvent) => {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (pointers.size < 2) return
+      /*
+       * The second finger ends any drag in flight: the hand has switched
+       * from moving a part to zooming the view, and the part must stay
+       * exactly where it was, not ride the gesture.
+       */
+      if (dragRef.current) {
+        dragRef.current = null
+        stopEdgeScroll()
+        setLiveDrag(null)
+        setBinOver(false)
+      }
+      pinchDist.current = pointers.size === 2 ? distance() : null
+    }
+
+    const onPointerMove = (event: PointerEvent) => {
+      if (!pointers.has(event.pointerId)) return
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      if (pointers.size !== 2 || pinchDist.current === null) return
+      const dist = distance()
+      if (!Number.isFinite(dist) || dist <= 0) return
+      const [a, b] = [...pointers.values()]
+      const anchor = svgPoint(svgRef.current, (a.x + b.x) / 2, (a.y + b.y) / 2)
+      zoom.zoomAt(anchor, dist / pinchDist.current)
+      pinchDist.current = dist
+    }
+
+    const onPointerEnd = (event: PointerEvent) => {
+      pointers.delete(event.pointerId)
+      if (pointers.size < 2) pinchDist.current = null
+    }
+
+    /*
+     * Chromium ignores `touch-action` on SVG content, so without this guard
+     * it claims the two-finger gesture as a page zoom. Only a live pinch is
+     * claimed: a single finger must keep the wrapper's scrolling.
+     */
+    const onTouchMove = (event: TouchEvent) => {
+      if (pointers.size >= 2) event.preventDefault()
+    }
+
+    board.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', onPointerEnd)
+    window.addEventListener('pointercancel', onPointerEnd)
+    board.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => {
+      board.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerEnd)
+      window.removeEventListener('pointercancel', onPointerEnd)
+      board.removeEventListener('touchmove', onTouchMove)
+    }
+  }, [zoom.zoomAt, stopEdgeScroll, setBinOver])
+
   /** Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
   for (const n of state.circuit.nodes) {
@@ -1039,6 +1151,8 @@ export function Board({
   function startDrag(node: CircuitNode, event: React.PointerEvent<SVGGElement>) {
     if (onPlaceAt) return
     if (event.pointerType === 'mouse' && event.button !== 0) return
+    /* A finger arriving mid-pinch steers the view, never a part. */
+    if (pinchPointers.current.size >= 2) return
 
     const point = svgPoint(svgRef.current, event.clientX, event.clientY)
     /* Re-grabbing the settling part cancels its pending jump; others may settle. */
