@@ -36,6 +36,17 @@ function declarations(block: string): Map<string, string> {
   for (const match of stripped.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
     map.set(match[1], match[2].trim())
   }
+  /*
+   * A custom-property line that did not parse (say, a lost semicolon) must
+   * fail loudly here, not silently drop out of the comparison: otherwise a
+   * broken edit passes the drift guard while shipping a dead stylesheet.
+   */
+  for (const line of stripped.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('--')) continue
+    const name = trimmed.slice(0, trimmed.indexOf(':'))
+    if (!map.has(name)) throw new Error(`unparsed custom property: ${trimmed}`)
+  }
   return map
 }
 
@@ -44,7 +55,9 @@ function osFallbackBlock(): string {
   const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
   const cursor = css.indexOf('@media (prefers-color-scheme: dark)')
   if (cursor === -1) throw new Error('tokens.css has no prefers-color-scheme fallback block')
-  const start = css.indexOf('{', cursor)
+  /* The inner :root rule, not the media query's own braces. */
+  const inner = css.indexOf(':root', cursor)
+  const start = css.indexOf('{', inner)
   return css.slice(start + 1, css.indexOf('}', start))
 }
 
