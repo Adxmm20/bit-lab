@@ -91,14 +91,20 @@ export function Palette({
           style={{
             display: 'flex',
             flexDirection: column ? 'column' : 'row',
+            flexWrap: column ? 'nowrap' : 'wrap',
             alignItems: column ? 'stretch' : 'center',
             gap: 8,
-            marginLeft: column ? 0 : 4,
-            marginTop: column ? 4 : 0,
-            paddingLeft: column ? 0 : 12,
-            paddingTop: column ? 12 : 0,
-            borderLeft: column ? 'none' : '1px solid var(--lab-line-strong)',
-            borderTop: column ? '1px solid var(--lab-line-strong)' : 'none',
+            /*
+             * In the wrapped touch layout the chips take their own line, so
+             * they are divided from the gates with a top rule — a left rule
+             * would read as a stray tick with nothing beside it.
+             */
+            flex: column ? 'none' : '1 0 100%',
+            marginLeft: 0,
+            marginTop: 4,
+            paddingLeft: 0,
+            paddingTop: 12,
+            borderTop: '1px solid var(--lab-line-strong)',
           }}
         >
           {chips.map(chip => {
@@ -125,7 +131,7 @@ export function Palette({
           data-testid="palette-note"
           style={{
             margin: 0,
-            flex: column ? 'none' : '1 0 100%',
+            flex: column ? 'none' : '0 0 100%',
             color: 'var(--lab-ink-dim)',
             fontFamily: 'var(--lab-font-mono)',
             fontSize: 12,

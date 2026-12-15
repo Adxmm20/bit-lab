@@ -52,7 +52,7 @@ describe('dim-ink token contrast (WCAG AA)', () => {
   ] as const) {
     it(`keeps dim ink readable in the ${theme} theme on every surface it paints`, () => {
       const root = rootBlock(index)
-      for (const surface of ['lab-bg', 'lab-board', 'lab-surface']) {
+      for (const surface of ['lab-bg', 'lab-board', 'lab-surface', 'lab-surface-raised']) {
         expect(contrast(token(root, 'lab-ink-dim'), token(root, surface))).toBeGreaterThanOrEqual(
           4.5,
         )
