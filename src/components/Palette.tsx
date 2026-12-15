@@ -72,7 +72,7 @@ const infoCard: CSSProperties = {
   border: '1px solid var(--lab-line-strong)',
   borderRadius: 6,
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 12,
+  fontSize: 14,
   lineHeight: 1.5,
   color: 'var(--lab-ink)',
 }
@@ -296,7 +296,7 @@ export function Palette({
             flex: column ? 'none' : '0 0 100%',
             color: 'var(--lab-ink-dim)',
             fontFamily: 'var(--lab-font-mono)',
-            fontSize: 12,
+            fontSize: 14,
             lineHeight: 1.5,
           }}
         >

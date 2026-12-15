@@ -26,7 +26,7 @@ export function PartsTicker({ count, label, par }: PartsTickerProps) {
       style={{
         margin: 0,
         fontFamily: 'var(--lab-font-mono)',
-        fontSize: 14,
+        fontSize: 16,
         fontWeight: 700,
         color: over ? 'var(--lab-fail)' : 'var(--lab-ink-dim)',
       }}

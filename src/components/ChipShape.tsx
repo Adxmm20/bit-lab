@@ -126,7 +126,7 @@ export function ChipShape({
         textAnchor="middle"
         dominantBaseline="central"
         fill="var(--lab-ink)"
-        fontSize={13}
+        fontSize={15}
         fontFamily="monospace"
         fontWeight={700}
         style={{ pointerEvents: 'none' }}
@@ -146,7 +146,7 @@ export function ChipShape({
               textAnchor="start"
               dominantBaseline="central"
               fill="var(--lab-ink-dim)"
-              fontSize={10}
+              fontSize={12}
               fontFamily="monospace"
               style={{ pointerEvents: 'none' }}
               data-testid={`chip-pin-name-in-${node.id}-${pin.pin}`}
@@ -187,7 +187,7 @@ export function ChipShape({
               textAnchor="end"
               dominantBaseline="central"
               fill="var(--lab-ink-dim)"
-              fontSize={10}
+              fontSize={12}
               fontFamily="monospace"
               style={{ pointerEvents: 'none' }}
               data-testid={`chip-pin-name-out-${node.id}-${pin.pin}`}

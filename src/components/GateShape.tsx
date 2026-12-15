@@ -462,7 +462,7 @@ export function SwitchNode({
         textAnchor="middle"
         dominantBaseline="central"
         fill="var(--lab-ink)"
-        fontSize={bodyH >= 32 ? 18 : 13}
+        fontSize={bodyH >= 36 ? 20 : 15}
         fontFamily="monospace"
         fontWeight={700}
       >
@@ -477,7 +477,7 @@ export function SwitchNode({
         textAnchor={above ? 'middle' : 'end'}
         dominantBaseline={above ? 'auto' : 'central'}
         fill="var(--lab-ink)"
-        fontSize={12}
+        fontSize={14}
         fontFamily="monospace"
       >
         {label}
@@ -594,7 +594,7 @@ export function BulbNode({
         textAnchor={below ? 'middle' : 'start'}
         dominantBaseline={below ? 'auto' : 'central'}
         fill="var(--lab-ink)"
-        fontSize={12}
+        fontSize={14}
         fontFamily="monospace"
         style={{ pointerEvents: 'none' }}
       >

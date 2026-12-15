@@ -16,7 +16,7 @@ export function StarRating({ stars, label }: StarRatingProps) {
       role="img"
       aria-label={label ?? `${filled} of ${MAX_STARS} stars`}
       data-testid="star-rating"
-      style={{ display: 'inline-flex', gap: 2, fontSize: 22, lineHeight: 1 }}
+      style={{ display: 'inline-flex', gap: 2, fontSize: 24, lineHeight: 1 }}
     >
       {Array.from({ length: MAX_STARS }, (_, index) => (
         <span

@@ -60,7 +60,7 @@ export function TitleScreen({
             alignItems: 'center',
             gap: 'var(--lab-space-2)',
             fontFamily: 'var(--lab-font-mono)',
-            fontSize: 13,
+            fontSize: 15,
             fontWeight: 700,
             color: 'var(--lab-ink-dim)',
           }}
@@ -89,7 +89,7 @@ export function TitleScreen({
           style={{
             margin: 0,
             maxWidth: 440,
-            fontSize: 19,
+            fontSize: 21,
             lineHeight: 1.5,
             color: 'var(--lab-ink-dim)',
           }}
@@ -120,7 +120,7 @@ export function TitleScreen({
           style={{
             margin: 0,
             fontFamily: 'var(--lab-font-mono)',
-            fontSize: 13,
+            fontSize: 15,
             color: 'var(--lab-ink-dim)',
           }}
         >
@@ -155,7 +155,7 @@ const primaryButton = {
   WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 16,
+  fontSize: 18,
   fontWeight: 700,
   cursor: 'pointer',
 }
@@ -169,7 +169,7 @@ const secondaryButton = {
   WebkitBackdropFilter: 'var(--lab-blur)',
   color: 'var(--lab-ink)',
   fontFamily: 'var(--lab-font-mono)',
-  fontSize: 16,
+  fontSize: 18,
   fontWeight: 700,
   cursor: 'pointer',
 }

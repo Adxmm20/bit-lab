@@ -14,7 +14,7 @@ export function CaseTicker({ passed, total }: CaseTickerProps) {
       style={{
         margin: 0,
         fontFamily: 'var(--lab-font-mono)',
-        fontSize: 14,
+        fontSize: 16,
         fontWeight: 700,
         color: complete ? 'var(--lab-pass)' : 'var(--lab-ink)',
       }}
