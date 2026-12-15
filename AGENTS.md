@@ -152,8 +152,24 @@ screens, so rect arithmetic works on a desktop window and silently breaks elsewh
 **Chromium ignores `touch-action: none` on SVG.** Touch dragging did not work at all until
 a non-passive `touchstart` guard was added on drag handles. If touch drag breaks, look there.
 Multi-finger board gestures need the same treatment on `touchmove` — non-passive, and
-`preventDefault` only while the gesture is live (≥2 pointers), so a single finger still
-pans the page and the wrapper's horizontal scroll keeps working.
+`preventDefault` only while the gesture is live: two or more pointers, or any pointer while
+the view is zoomed (a single finger then pans the viewBox, so the wrapper must not scroll
+under it). At rest a single finger still pans the page and the wrapper's horizontal scroll.
+
+**The screen matrix is valid beyond the SVG's rectangle.** `getScreenCTM().inverse()` maps
+any screen point — including ones *below* or *beside* the board — into board coordinates,
+and the closer the zoom the further that reach extends. The phone palette sheet sits just
+under the board, so while zoomed, tapping a palette button "mapped" onto the bench and
+dropped a phantom gate. Any drop test must first require the pointer to be inside the
+SVG's own `getBoundingClientRect()`; a degenerate (zero-sized) rect means "not laid out"
+and must defer to the coordinate test alone.
+
+**A zoomed view needs an explicit pan.** The viewBox window is the only view: without a pan
+gesture, parts outside the window are unreachable (a touch swipe drives the wrapper's own
+scroll to its limit; a desktop wheel is the page's). Pan is gated on `zoomed` and the
+drag threshold, sets `suppressClick` at release (the click after a pan is not a board tap),
+and converts client-pixel deltas through the screen matrix so a wheel tick moves the same
+*share* of the screen at any magnification.
 
 **A dragged part's position must be recomputed every frame.** Edge-scrolling moves the
 board under a stationary cursor; without recomputation the part drifts away from the
