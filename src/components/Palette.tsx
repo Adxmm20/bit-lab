@@ -153,7 +153,16 @@ export function Palette({
         alignItems: column ? 'stretch' : 'center',
         gap: 8,
         padding: 12,
-        /* The palette is a glass panel: frosted, translucent, thin-edged. */
+        /*
+         * The palette is a glass panel: frosted, translucent, thin-edged. It
+         * is also raised: the board lane is position:relative and later in
+         * the DOM, so without this the gate-info card (anchored here, and
+         * overhanging the 150px rail into the board's column) would paint
+         * BEHIND the board. backdrop-filter already made this a stacking
+         * context; the z-index is what lifts it above the lane.
+         */
+        position: 'relative',
+        zIndex: 1,
         background: 'var(--lab-glass)',
         backdropFilter: 'var(--lab-blur)',
         WebkitBackdropFilter: 'var(--lab-blur)',
@@ -170,7 +179,8 @@ export function Palette({
           <div
             key={g}
             style={{
-              /* The badge and the tooltip card anchor to this box. */
+              /* The badge anchors to this box; in the desktop rail the
+                 floating card does too. */
               position: 'relative',
               display: 'flex',
               gap: 4,
@@ -200,6 +210,7 @@ export function Palette({
                 data-testid={`palette-info-${g}`}
                 aria-label={`What the ${g} gate does`}
                 aria-expanded={shown}
+                aria-controls="gate-info-card"
                 onClick={() => setOpenInfo(current => (current === g ? null : g))}
                 onKeyDown={event => {
                   if (event.key !== 'Enter' && event.key !== ' ') return
@@ -214,10 +225,23 @@ export function Palette({
                 ?
               </span>
             ) : null}
-            {info && shown ? <GateInfoCard kind={g} column={column} /> : null}
+            {/*
+             * Desktop rail only: the card floats from this wrapper. The row
+             * layout renders its pinned card at palette level, below the
+             * gates — a card in here would sit BESIDE the button (the
+             * wrapper is an unwrapped flex row) and stretch it.
+             */}
+            {info && shown && column ? <GateInfoCard kind={g} column /> : null}
           </div>
         )
       })}
+
+      {/*
+       * The touch-row card: pinned by a press (hover is gated off there),
+       * full-width on its own line below the gates — never beside a button,
+       * never stretching one.
+       */}
+      {!column && openInfo ? <GateInfoCard kind={openInfo} column={false} /> : null}
 
       {chips && chips.length > 0 ? (
         <div
@@ -288,10 +312,11 @@ export function Palette({
  * table with rows computed from the engine. The output column is bold —
  * weight, not colour alone, sets it apart from the inputs.
  *
- * In the desktop rail it floats: an overlay below the gate, covering the
- * palette rather than pushing it apart, gone when the mouse moves away. In
- * the touch row it keeps its place in the flow — the sheet clips overlays,
- * and a tap pins the card open.
+ * In the desktop rail it floats: an overlay below the gate, overhanging the
+ * board column (the user asked for exactly that — it covers other elements
+ * and is gone when the mouse moves away), and click-transparent so a pinned
+ * card can never eat a click meant for the board. In the touch row it takes
+ * its own full-width line below the gates, where a thumb expects it.
  */
 function GateInfoCard({ kind, column }: { kind: GateKind; column: boolean }) {
   const info = gateInfo(kind)
@@ -300,6 +325,7 @@ function GateInfoCard({ kind, column }: { kind: GateKind; column: boolean }) {
 
   return (
     <div
+      id="gate-info-card"
       data-testid="gate-info"
       role="region"
       aria-label={`${kind} gate explanation`}
@@ -314,6 +340,9 @@ function GateInfoCard({ kind, column }: { kind: GateKind; column: boolean }) {
               zIndex: 30,
               width: 'max-content',
               maxWidth: 300,
+              /* The overlay hangs over the board's column; clicks pass
+                 through to the part beneath it. */
+              pointerEvents: 'none',
             }
           : null),
       }}

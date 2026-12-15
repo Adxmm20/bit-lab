@@ -59,7 +59,11 @@
 
   /* Parts sit on the bench: a soft shadow makes them read as objects. */
   --lab-part-shadow: drop-shadow(0 2px 3px rgba(60, 50, 30, 0.18));
-  /* A part being dragged lifts off the bench. */
+  /*
+   * A part being dragged lifts off the bench. A neutral shadow here (the
+   * dark theme's lift is a teal glow): on the light bench a held part reads
+   * as lifted by its shadow, not by a colour signal.
+   */
   --lab-part-lift: drop-shadow(0 8px 14px rgba(60, 50, 30, 0.28));
   /* The phone palette sheet, lifting off the bottom of the viewport. */
   --lab-sheet-shadow: 0 -6px 18px -12px rgba(60, 50, 30, 0.45);

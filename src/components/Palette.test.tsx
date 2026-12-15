@@ -183,11 +183,23 @@ describe('Palette', () => {
 
     fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
 
-    expect(screen.getByTestId('gate-info').style.position).toBe('absolute')
+    const card = screen.getByTestId('gate-info')
+    expect(card.style.position).toBe('absolute')
+    /*
+     * The overlay overhangs the board column (the rail is only 150px), so it
+     * must never eat a click meant for the board beneath it.
+     */
+    expect(card.style.pointerEvents).toBe('none')
+    /* The badge names the card it controls, for assistive tech. */
+    expect(screen.getByTestId('palette-info-AND')).toHaveAttribute(
+      'aria-controls',
+      'gate-info-card',
+    )
+    expect(card).toHaveAttribute('id', 'gate-info-card')
   })
 
   it('the touch layout ignores hover: a tap must pin, not flash', () => {
-    /* In the touch row the card takes its place in the flow, so showing it
+    /* In the touch row the card takes its own line in the flow, so showing it
        before the click would move the badge out from under the finger and
        swallow the tap — the card would flash and vanish. Hover is a desktop
        affordance there; only a press pins it. */
@@ -199,5 +211,22 @@ describe('Palette', () => {
 
     fireEvent.click(screen.getByTestId('palette-info-AND'))
     expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+  })
+
+  it('the touch-row card takes its own full-width line below the gates', () => {
+    /*
+     * The card is a sibling of the gate buttons, not a child of one gate's
+     * wrapper: inside the wrapper it renders BESIDE the button (the wrapper
+     * is an unwrapped flex row), stretches that button to the card's height,
+     * and grows the sticky sheet over the board. Below the gates is where a
+     * thumb expects it.
+     */
+    render(<Palette gates={['AND', 'OR']} onPlace={place} />)
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+
+    const card = screen.getByTestId('gate-info')
+    expect(card.parentElement).toBe(screen.getByTestId('palette'))
+    expect(card).toHaveStyle({ flex: '0 0 100%' })
   })
 })
