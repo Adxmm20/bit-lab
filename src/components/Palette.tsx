@@ -35,7 +35,7 @@ type PaletteProps = {
 
 const baseButton: CSSProperties = {
   padding: '8px 16px',
-  /* Dark glass with the amber rim on hover/active — the shared control look. */
+  /* Glass with the rim glow on hover/active — the shared control look. */
   background: 'var(--lab-glass)',
   backdropFilter: 'var(--lab-blur)',
   WebkitBackdropFilter: 'var(--lab-blur)',
@@ -56,19 +56,12 @@ const baseButton: CSSProperties = {
 }
 
 /*
- * The ? beside each gate. Sits outside the gate button — a button cannot
- * nest in a button, and every pointerdown on a gate button starts a
- * drag-to-place, which an explanation must never do. It stretches to the
- * gate button's height so the pair reads as one control.
+ * The ? badge on each gate. It is a SIBLING of the gate button, absolutely
+ * positioned over the button's top-right corner: a button cannot nest a
+ * button, and every pointerdown on a gate button starts a drag-to-place,
+ * which an explanation must never do. As a sibling it never triggers those
+ * handlers at all. Looks and hit-area live in the .lab-gate-info class.
  */
-const infoButton: CSSProperties = {
-  ...baseButton,
-  padding: '4px 0',
-  width: 34,
-  flex: 'none',
-  color: 'var(--lab-ink-dim)',
-}
-
 const infoCard: CSSProperties = {
   margin: 0,
   padding: '10px 12px',
@@ -98,8 +91,8 @@ const infoCell: CSSProperties = {
 function buttonStyle(active: boolean): CSSProperties {
   if (!active) return baseButton
   /*
-   * The armed state: the amber rim (from .lab-rim on the button, driven by
-   * aria-pressed) plus a warm border carry "this one is selected" — the
+   * The armed state: the rim glow (from .lab-rim on the button, driven by
+   * aria-pressed) plus an accent border carry "this one is selected" — the
    * rim and the border, never colour alone.
    */
   return {
@@ -124,6 +117,13 @@ export function Palette({
   /* The gate whose explanation is open; one at a time, so the palette never
      stacks two cards in the narrow rail. */
   const [openInfo, setOpenInfo] = useState<GateKind | null>(null)
+  /* The gate whose explanation the pointer is resting on. Hover is
+     transient: it vanishes the moment the mouse moves away, while a
+     pressed ? stays until pressed again (or another gate's ? is pressed).
+     Desktop rail only: in the touch row the card lives in the flow, so
+     showing it before the press would move the badge out from under the
+     finger and swallow the tap. */
+  const [hoverInfo, setHoverInfo] = useState<GateKind | null>(null)
 
   /**
    * Only a primary-button press may start a drag — a right- or middle-click
@@ -153,7 +153,16 @@ export function Palette({
         alignItems: column ? 'stretch' : 'center',
         gap: 8,
         padding: 12,
-        /* The palette is a glass panel: frosted, translucent, thin-edged. */
+        /*
+         * The palette is a glass panel: frosted, translucent, thin-edged. It
+         * is also raised: the board lane is position:relative and later in
+         * the DOM, so without this the gate-info card (anchored here, and
+         * overhanging the 150px rail into the board's column) would paint
+         * BEHIND the board. backdrop-filter already made this a stacking
+         * context; the z-index is what lifts it above the lane.
+         */
+        position: 'relative',
+        zIndex: 1,
         background: 'var(--lab-glass)',
         backdropFilter: 'var(--lab-blur)',
         WebkitBackdropFilter: 'var(--lab-blur)',
@@ -165,15 +174,18 @@ export function Palette({
       {gates.map(g => {
         const active = armed === `palette-${g}`
         const info = gateInfo(g)
-        const infoOpen = openInfo === g
+        const shown = (hoverInfo ?? openInfo) === g
         return (
           <div
             key={g}
             style={{
+              /* The badge anchors to this box; in the desktop rail the
+                 floating card does too. */
+              position: 'relative',
               display: 'flex',
               gap: 4,
               alignItems: 'stretch',
-              /* In the desktop rail the pair fills the column; in the touch
+              /* In the desktop rail the gate fills the column; in the touch
                  row it hugs its content and lets the row wrap. */
               flex: column ? 'none' : undefined,
             }}
@@ -191,27 +203,45 @@ export function Palette({
               {g.toUpperCase()}
             </button>
             {info ? (
-              <button
-                type="button"
-                className="lab-rim"
+              <span
+                className="lab-gate-info"
+                role="button"
+                tabIndex={0}
                 data-testid={`palette-info-${g}`}
                 aria-label={`What the ${g} gate does`}
-                aria-expanded={infoOpen}
+                aria-expanded={shown}
                 aria-controls="gate-info-card"
-                onClick={() => setOpenInfo(infoOpen ? null : g)}
-                style={{
-                  ...infoButton,
-                  ...(infoOpen ? { color: 'var(--lab-accent)' } : {}),
+                onClick={() => setOpenInfo(current => (current === g ? null : g))}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter' && event.key !== ' ') return
+                  event.preventDefault()
+                  setOpenInfo(current => (current === g ? null : g))
                 }}
+                onMouseEnter={column ? () => setHoverInfo(g) : undefined}
+                onMouseLeave={column ? () => setHoverInfo(null) : undefined}
+                onFocus={column ? () => setHoverInfo(g) : undefined}
+                onBlur={column ? () => setHoverInfo(null) : undefined}
               >
                 ?
-              </button>
+              </span>
             ) : null}
+            {/*
+             * Desktop rail only: the card floats from this wrapper. The row
+             * layout renders its pinned card at palette level, below the
+             * gates — a card in here would sit BESIDE the button (the
+             * wrapper is an unwrapped flex row) and stretch it.
+             */}
+            {info && shown && column ? <GateInfoCard kind={g} column /> : null}
           </div>
         )
       })}
 
-      {openInfo ? <GateInfoCard kind={openInfo} column={column} /> : null}
+      {/*
+       * The touch-row card: pinned by a press (hover is gated off there),
+       * full-width on its own line below the gates — never beside a button,
+       * never stretching one.
+       */}
+      {!column && openInfo ? <GateInfoCard kind={openInfo} column={false} /> : null}
 
       {chips && chips.length > 0 ? (
         <div
@@ -281,6 +311,12 @@ export function Palette({
  * The explanation card: one sentence in plain words, then the gate's truth
  * table with rows computed from the engine. The output column is bold —
  * weight, not colour alone, sets it apart from the inputs.
+ *
+ * In the desktop rail it floats: an overlay below the gate, overhanging the
+ * board column (the user asked for exactly that — it covers other elements
+ * and is gone when the mouse moves away), and click-transparent so a pinned
+ * card can never eat a click meant for the board. In the touch row it takes
+ * its own full-width line below the gates, where a thumb expects it.
  */
 function GateInfoCard({ kind, column }: { kind: GateKind; column: boolean }) {
   const info = gateInfo(kind)
@@ -293,7 +329,23 @@ function GateInfoCard({ kind, column }: { kind: GateKind; column: boolean }) {
       data-testid="gate-info"
       role="region"
       aria-label={`${kind} gate explanation`}
-      style={{ ...infoCard, flex: column ? 'none' : '0 0 100%' }}
+      style={{
+        ...infoCard,
+        flex: column ? 'none' : '0 0 100%',
+        ...(column
+          ? {
+              position: 'absolute',
+              top: 'calc(100% + 6px)',
+              left: 0,
+              zIndex: 30,
+              width: 'max-content',
+              maxWidth: 300,
+              /* The overlay hangs over the board's column; clicks pass
+                 through to the part beneath it. */
+              pointerEvents: 'none',
+            }
+          : null),
+      }}
     >
       <strong>{kind.toUpperCase()} gate</strong>
       <p style={{ margin: '4px 0 0' }}>{info.body}</p>

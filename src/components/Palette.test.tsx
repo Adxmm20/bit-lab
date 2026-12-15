@@ -133,4 +133,100 @@ describe('Palette', () => {
     fireEvent.click(screen.getByTestId('palette-info-NOR'))
     expect(screen.getByTestId('gate-info')).toHaveTextContent('NOR')
   })
+
+  it('hovering the ? shows the explanation; moving the mouse away hides it', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+
+    fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+
+    fireEvent.mouseLeave(screen.getByTestId('palette-info-AND'))
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+    expect(place).not.toHaveBeenCalled()
+  })
+
+  it('pressing the ? never begins a drag of the gate it sits on', () => {
+    const drag = vi.fn()
+    render(<Palette gates={['AND']} onPlace={place} onDragGate={drag} orientation="column" />)
+
+    fireEvent.pointerDown(screen.getByTestId('palette-info-AND'), { button: 0 })
+
+    expect(drag).not.toHaveBeenCalled()
+    expect(place).not.toHaveBeenCalled()
+  })
+
+  it('a pinned card survives the mouse leaving; pressing ? again closes it', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+    const badge = screen.getByTestId('palette-info-AND')
+
+    fireEvent.click(badge)
+    fireEvent.mouseLeave(badge)
+    expect(screen.getByTestId('gate-info')).toBeInTheDocument()
+
+    fireEvent.click(badge)
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+  })
+
+  it('focusing the ? shows the explanation for keyboard users; blurring hides it', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+    const badge = screen.getByTestId('palette-info-AND')
+
+    fireEvent.focus(badge)
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+
+    fireEvent.blur(badge)
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+  })
+
+  it('the desktop explanation overlays the palette instead of pushing it apart', () => {
+    render(<Palette gates={['AND']} onPlace={place} orientation="column" />)
+
+    fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
+
+    const card = screen.getByTestId('gate-info')
+    expect(card.style.position).toBe('absolute')
+    /*
+     * The overlay overhangs the board column (the rail is only 150px), so it
+     * must never eat a click meant for the board beneath it.
+     */
+    expect(card.style.pointerEvents).toBe('none')
+    /* The badge names the card it controls, for assistive tech. */
+    expect(screen.getByTestId('palette-info-AND')).toHaveAttribute(
+      'aria-controls',
+      'gate-info-card',
+    )
+    expect(card).toHaveAttribute('id', 'gate-info-card')
+  })
+
+  it('the touch layout ignores hover: a tap must pin, not flash', () => {
+    /* In the touch row the card takes its own line in the flow, so showing it
+       before the click would move the badge out from under the finger and
+       swallow the tap — the card would flash and vanish. Hover is a desktop
+       affordance there; only a press pins it. */
+    render(<Palette gates={['AND']} onPlace={place} />)
+
+    fireEvent.mouseEnter(screen.getByTestId('palette-info-AND'))
+    fireEvent.focus(screen.getByTestId('palette-info-AND'))
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('AND')
+  })
+
+  it('the touch-row card takes its own full-width line below the gates', () => {
+    /*
+     * The card is a sibling of the gate buttons, not a child of one gate's
+     * wrapper: inside the wrapper it renders BESIDE the button (the wrapper
+     * is an unwrapped flex row), stretches that button to the card's height,
+     * and grows the sticky sheet over the board. Below the gates is where a
+     * thumb expects it.
+     */
+    render(<Palette gates={['AND', 'OR']} onPlace={place} />)
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+
+    const card = screen.getByTestId('gate-info')
+    expect(card.parentElement).toBe(screen.getByTestId('palette'))
+    expect(card).toHaveStyle({ flex: '0 0 100%' })
+  })
 })

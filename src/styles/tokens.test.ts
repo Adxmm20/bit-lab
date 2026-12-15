@@ -112,4 +112,33 @@ describe('dark-theme duplication', () => {
       expect(fallback.get(name)).toBe(value)
     }
   })
+
+  it('the rim glow follows the accent colour in both themes', () => {
+    /*
+     * Teal is the accent and amber means live/on only. The rim is an
+     * interactive-state glow, so its gradient must be built from the accent
+     * token's own colour — if someone re-tints the accent, a rim left behind
+     * at the old colour is exactly the drift this catches. The bleed is the
+     * same story with one more trap: its tint is a hand-copied rgba, so it
+     * gets its own check rather than sharing the hex comparison.
+     */
+    for (const index of [0, 1]) {
+      const root = rootBlock(index)
+      const accent = token(root, 'lab-accent')
+      const rim = /--lab-rim:\s*linear-gradient\(90deg,\s*transparent,\s*(#[0-9a-fA-F]{6})/.exec(
+        root,
+      )
+      if (!rim) throw new Error(`tokens.css root #${index} has no --lab-rim gradient`)
+      expect(rim[1].toLowerCase()).toBe(accent.toLowerCase())
+
+      const bleed = /--lab-rim-bleed:\s*[^;]*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,/.exec(
+        root,
+      )
+      if (!bleed) throw new Error(`tokens.css root #${index} has no --lab-rim-bleed tint`)
+      const rgb = [1, 3, 5].map(i => parseInt(accent.slice(i, i + 2), 16))
+      expect(`${Number(bleed[1])}, ${Number(bleed[2])}, ${Number(bleed[3])}`).toBe(
+        `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`,
+      )
+    }
+  })
 })

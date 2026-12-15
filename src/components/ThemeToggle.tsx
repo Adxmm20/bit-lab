@@ -11,7 +11,7 @@ type ThemeToggleProps = {
  * The sun/moon in every screen's top-right corner. The icon shows the theme
  * you would switch TO (a sun means "dark now, press for light"), and the
  * label says the same in words — the state is never colour or icon alone.
- * Styling: dark glass with the amber rim on hover, like every other
+ * Styling: glass with the rim glow on hover, like every other
  * interactive control.
  */
 const button: CSSProperties = {

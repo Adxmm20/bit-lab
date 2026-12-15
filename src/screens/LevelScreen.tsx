@@ -905,7 +905,7 @@ export function LevelScreen({
 const primaryButton = {
   padding: '8px 16px',
   borderRadius: 'var(--lab-radius-sm)',
-  /* Glass with a warm border; the amber rim glows on hover via .lab-rim. */
+  /* Glass with an accent border; the rim glows on hover via .lab-rim. */
   border: '1px solid var(--lab-accent)',
   background: 'var(--lab-glass)',
   backdropFilter: 'var(--lab-blur)',
