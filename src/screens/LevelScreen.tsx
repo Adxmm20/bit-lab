@@ -534,6 +534,7 @@ export function LevelScreen({
       onPlaceChip={chooseChip}
       orientation={desktop ? 'column' : 'row'}
       armed={armed ? (armed.kind === 'gate' ? `palette-${armed.gate}` : `palette-chip-${armed.levelId}`) : null}
+      note={level.paletteNote}
     />
   )
 

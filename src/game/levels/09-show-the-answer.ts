@@ -54,6 +54,7 @@ export const l9: Level = {
     'A display has seven bars. Light the right ones and it shows a digit. Build a circuit that turns three switches into the numbers 0 to 7.',
   spec,
   palette: ['NOT', 'AND', 'OR', 'XOR'],
+  paletteNote: 'Every gate takes two inputs. Three signals? Chain two gates.',
   par: 48,
   hint: 'Don\'t build seven separate circuits — the board will not hold them. Look for bars that light for the same digits: if two bars are always on together, one circuit can drive both. Start with the bars that are on for the most digits.',
   concept: {

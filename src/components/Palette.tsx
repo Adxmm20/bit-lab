@@ -13,6 +13,13 @@ type PaletteProps = {
   orientation?: 'row' | 'column'
   /** The palette item currently armed for tap-to-place, if any. */
   armed?: string | null
+  /**
+   * A line under the buttons stating a rule of the parts (e.g. the two-input
+   * rule on levels that merge three signals). Not a hint: it is always
+   * visible, because the misconception it corrects — hunting for a
+   * three-input gate that does not exist — forms before anyone clicks Hint.
+   */
+  note?: string
 }
 
 const baseButton: CSSProperties = {
@@ -44,6 +51,7 @@ export function Palette({
   onPlaceChip,
   orientation = 'row',
   armed,
+  note,
 }: PaletteProps) {
   const column = orientation === 'column'
 
@@ -54,6 +62,7 @@ export function Palette({
       style={{
         display: 'flex',
         flexDirection: column ? 'column' : 'row',
+        flexWrap: column ? 'nowrap' : 'wrap',
         alignItems: column ? 'stretch' : 'center',
         gap: 8,
         padding: 12,
@@ -109,6 +118,22 @@ export function Palette({
             )
           })}
         </div>
+      ) : null}
+
+      {note ? (
+        <p
+          data-testid="palette-note"
+          style={{
+            margin: 0,
+            flex: column ? 'none' : '1 0 100%',
+            color: 'var(--lab-ink-dim)',
+            fontFamily: 'var(--lab-font-mono)',
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          {note}
+        </p>
       ) : null}
     </div>
   )

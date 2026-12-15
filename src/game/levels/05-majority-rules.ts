@@ -14,8 +14,9 @@ export const l5: Level = {
     rows: rowsFromFn(['A', 'B', 'C'], ['Y'], ([a, b, c]) => [(a + b + c) >= 2 ? 1 : 0]),
   },
   palette: ['NOT', 'AND', 'OR', 'XOR'],
+  paletteNote: 'Every gate takes two inputs. Three signals? Chain two gates.',
   par: 5,
-  hint: 'Three switches means three possible *pairs*. Check each pair for "both on", then light the bulb if any pair qualifies.',
+  hint: 'There is no three-input gate — every gate takes exactly two inputs. Three switches means three possible *pairs*. Check each pair for "both on", then light the bulb if any pair qualifies.',
   concept: {
     name: 'Majority Voting',
     body: 'You built a majority gate: 1 when at least two of three inputs are 1. Real hardware uses exactly this shape for error correction — three copies of a bit vote, and a single flipped bit is outvoted. You needed five gates; it can be done with fewer, but not many fewer.',
