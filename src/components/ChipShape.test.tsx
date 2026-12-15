@@ -25,7 +25,8 @@ function bandOf(el: Element) {
   const top = Number(el.getAttribute('y'))
   const height = Number(el.getAttribute('height'))
   const width = Number(el.getAttribute('width'))
-  return { top, height, width, bottom: top + height }
+  const left = Number(el.getAttribute('x'))
+  return { top, height, width, left, right: left + width, bottom: top + height }
 }
 
 describe('ChipShape', () => {
@@ -125,7 +126,7 @@ describe('ChipShape', () => {
     }
   })
 
-  it('keeps each visible dot inside its own band', () => {
+  it('keeps each visible dot inside its own band, on both axes', () => {
     renderChip()
 
     const dots: Array<[string, string]> = [
@@ -138,9 +139,15 @@ describe('ChipShape', () => {
 
     for (const [dotId, bandId] of dots) {
       const band = bandOf(screen.getByTestId(bandId))
-      const dotY = Number(screen.getByTestId(dotId).getAttribute('cy'))
+      const dot = screen.getByTestId(dotId)
+      const dotY = Number(dot.getAttribute('cy'))
+      const dotX = Number(dot.getAttribute('cx'))
       expect(dotY).toBeGreaterThan(band.top)
       expect(dotY).toBeLessThan(band.bottom)
+      /* The output bands moved inward in this change; a band that slid off
+         its own dot horizontally would otherwise pass every other test. */
+      expect(dotX).toBeGreaterThan(band.left)
+      expect(dotX).toBeLessThan(band.right)
     }
   })
 

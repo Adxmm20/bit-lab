@@ -50,6 +50,13 @@ describe('GateShape', () => {
     /* The band reaches across the gate's left edge, not just outside it. */
     expect(band0.x).toBeLessThan(100)
     expect(band0.right).toBeGreaterThan(100)
+    /*
+     * Outward reach must never grow past the 22px the placement clearances
+     * guarantee: level 9's board is size-capped, and a wider band would eat
+     * the neighbouring part's pin target. Inward is where the fat lives.
+     */
+    expect(band0.x).toBeGreaterThanOrEqual(100 - 22)
+    expect(band1.x).toBeGreaterThanOrEqual(100 - 22)
   })
 
   it('draws the AND and OR symbols, not a rectangle', () => {
