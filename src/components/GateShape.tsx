@@ -11,6 +11,15 @@ export const TOUCH_R = 22
 export const HIT_OUT = PIN_REACH
 
 /**
+ * How far an input band reaches *into* the part's body. Wiring needed sniper
+ * aim when the band stopped at the edge; the left strip of a gate is input
+ * territory, so the band claims it. Outward reach is unchanged — the placement
+ * clearances only guarantee air past the edges, and growing outward would eat
+ * the neighbour's pin target and shrink level 9's board.
+ */
+export const PIN_BODY_REACH = 24
+
+/**
  * Space between an I/O shape and its name. The name always lives outside the
  * shape: above a switch, below a bulb, or to the side when a dense column
  * leaves no vertical room.
@@ -332,7 +341,7 @@ export function GateShape({
             hitArea={{
               x: p.x - HIT_OUT,
               y: node.y + band.top,
-              width: HIT_OUT + PIN_R,
+              width: HIT_OUT + PIN_BODY_REACH,
               height: band.height,
             }}
           />

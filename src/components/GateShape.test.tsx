@@ -21,7 +21,44 @@ function draw(kind: GateKind) {
   )
 }
 
+/** Parsed x/y/width/height of a hit rect, in the gate's own coordinate space. */
+function rectOf(el: Element) {
+  const x = Number(el.getAttribute('x'))
+  const y = Number(el.getAttribute('y'))
+  const width = Number(el.getAttribute('width'))
+  const height = Number(el.getAttribute('height'))
+  return { x, y, top: y, width, height, right: x + width, bottom: y + height }
+}
+
 describe('GateShape', () => {
+  it('gives each input pin a fat, non-overlapping hit band', () => {
+    draw('OR')
+
+    /*
+     * Players complained about needing sniper aim: the input band was only
+     * 27px wide and 40px tall. The target now reaches into the gate body
+     * (input territory) and clears the 44px touch minimum, while still
+     * tiling so pin 0's band never covers pin 1's.
+     */
+    const band0 = rectOf(screen.getByTestId('pin-g1-in-0'))
+    const band1 = rectOf(screen.getByTestId('pin-g1-in-1'))
+    for (const band of [band0, band1]) {
+      expect(band.width).toBeGreaterThanOrEqual(44)
+      expect(band.height).toBeGreaterThanOrEqual(44)
+    }
+    expect(band0.bottom).toBeLessThanOrEqual(band1.top)
+    /* The band reaches across the gate's left edge, not just outside it. */
+    expect(band0.x).toBeLessThan(100)
+    expect(band0.right).toBeGreaterThan(100)
+    /*
+     * Outward reach must never grow past the 22px the placement clearances
+     * guarantee: level 9's board is size-capped, and a wider band would eat
+     * the neighbouring part's pin target. Inward is where the fat lives.
+     */
+    expect(band0.x).toBeGreaterThanOrEqual(100 - 22)
+    expect(band1.x).toBeGreaterThanOrEqual(100 - 22)
+  })
+
   it('draws the AND and OR symbols, not a rectangle', () => {
     const { unmount } = draw('AND')
     const and = screen.getByTestId('gate-shape-g1')

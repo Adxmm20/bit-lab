@@ -2,7 +2,7 @@ import type { ChipMap, CircuitNode } from '../engine/types'
 import { inputPinsOf, outputPinsOf } from '../engine/graph'
 import { chipPinNames } from '../game/chips'
 import { CHIP_W, chipHeight, inputHitBand, pinPoint } from '../game/board'
-import { HIT_OUT, PIN_R, PinTarget } from './GateShape'
+import { HIT_OUT, PIN_BODY_REACH, PinTarget } from './GateShape'
 import type { PinHandler, PinHoverHandler, PinStateFn } from './GateShape'
 
 type ChipShapeProps = {
@@ -167,7 +167,7 @@ export function ChipShape({
               hitArea={{
                 x: point.x - HIT_OUT,
                 y: node.y + band.top,
-                width: HIT_OUT + PIN_R,
+                width: HIT_OUT + PIN_BODY_REACH,
                 height: band.height,
               }}
             />
@@ -205,9 +205,11 @@ export function ChipShape({
               pinState={pinState}
               onHover={onPinHover}
               hitArea={{
-                x: point.x - PIN_R,
+                /* The band reaches into the chip body; outward air is reserved
+                   for the neighbour's pin targets by the placement clearance. */
+                x: point.x - PIN_BODY_REACH,
                 y: node.y + band.top,
-                width: HIT_OUT + PIN_R,
+                width: HIT_OUT + PIN_BODY_REACH,
                 height: band.height,
               }}
             />

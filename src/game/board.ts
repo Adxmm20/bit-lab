@@ -191,7 +191,7 @@ export function pinPoint(
  * Bands tile without overlapping and each is at least MIN_PIN_HIT_H tall, so on
  * a two-input gate pin 0 is never underneath pin 1's target.
  */
-export const MIN_PIN_HIT_H = 40
+export const MIN_PIN_HIT_H = 44
 
 export function inputHitBand(index: number, count: number, h: number) {
   const height = Math.max(MIN_PIN_HIT_H, h / count)
@@ -232,8 +232,12 @@ export function nodeBox(node: CircuitNode, chips?: ChipMap): NodeBox {
  *
  * Pin bands reach 22px past the left and right edges, so two pin-bearing
  * bodies need 44px of horizontal clear air; anything less and one node's band
- * paints (and hit-tests) on top of the other's pin. Vertically the bands stay
- * within the body, so the smaller PLACE_GAP is enough.
+ * paints (and hit-tests) on top of the other's pin. Vertically the fat bands
+ * overshoot a short body's top and bottom edges by a few px (a 44px minimum
+ * on a 64px two-input gate is 12px of overshoot each side), so PLACE_GAP is
+ * not a strict band-separator: two stacked gates' bands can overlap a little
+ * in the between-pins zone, where no pin dot lives. Horizontal clearance is
+ * the one that is exact.
  */
 export function boxesClear(a: NodeBox, b: NodeBox): boolean {
   return (

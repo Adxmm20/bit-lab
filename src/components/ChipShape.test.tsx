@@ -24,7 +24,9 @@ function renderChip(props: Partial<Parameters<typeof ChipShape>[0]> = {}) {
 function bandOf(el: Element) {
   const top = Number(el.getAttribute('y'))
   const height = Number(el.getAttribute('height'))
-  return { top, height, bottom: top + height }
+  const width = Number(el.getAttribute('width'))
+  const left = Number(el.getAttribute('x'))
+  return { top, height, width, left, right: left + width, bottom: top + height }
 }
 
 describe('ChipShape', () => {
@@ -105,7 +107,7 @@ describe('ChipShape', () => {
     expect(screen.queryByLabelText('output pin C5')).not.toBeInTheDocument()
   })
 
-  it('gives every pin a non-overlapping hit band of at least 40px', () => {
+  it('gives every pin a non-overlapping hit band of at least 44px tall and 44px wide', () => {
     renderChip()
 
     for (const [role, pins] of [
@@ -113,14 +115,18 @@ describe('ChipShape', () => {
       ['out', [3, 4]],
     ] as const) {
       const bands = pins.map(pin => bandOf(screen.getByTestId(`pin-C-${role}-${pin}`)))
-      for (const band of bands) expect(band.height).toBeGreaterThanOrEqual(40)
+      /* 44px is the smallest touch target that still feels certain. */
+      for (const band of bands) {
+        expect(band.height).toBeGreaterThanOrEqual(44)
+        expect(band.width).toBeGreaterThanOrEqual(44)
+      }
       for (let i = 0; i < bands.length - 1; i++) {
         expect(bands[i].bottom).toBeLessThanOrEqual(bands[i + 1].top)
       }
     }
   })
 
-  it('keeps each visible dot inside its own band', () => {
+  it('keeps each visible dot inside its own band, on both axes', () => {
     renderChip()
 
     const dots: Array<[string, string]> = [
@@ -133,9 +139,15 @@ describe('ChipShape', () => {
 
     for (const [dotId, bandId] of dots) {
       const band = bandOf(screen.getByTestId(bandId))
-      const dotY = Number(screen.getByTestId(dotId).getAttribute('cy'))
+      const dot = screen.getByTestId(dotId)
+      const dotY = Number(dot.getAttribute('cy'))
+      const dotX = Number(dot.getAttribute('cx'))
       expect(dotY).toBeGreaterThan(band.top)
       expect(dotY).toBeLessThan(band.bottom)
+      /* The output bands moved inward in this change; a band that slid off
+         its own dot horizontally would otherwise pass every other test. */
+      expect(dotX).toBeGreaterThan(band.left)
+      expect(dotX).toBeLessThan(band.right)
     }
   })
 
