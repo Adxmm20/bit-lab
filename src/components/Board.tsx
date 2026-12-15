@@ -624,6 +624,19 @@ export function Board({
 
     const onMove = (event: PointerEvent) => {
       if (!owns(event)) return
+      /*
+       * A move with no button held cannot be a live drag: the pointer was
+       * released outside the window, where the mouseup goes to another app
+       * and no blur ever fires. Cancel now rather than let the ghost trail a
+       * free cursor and the next click commit a phantom drop. Touch and pen
+       * contact always report a held button, so only this stranded-mouse
+       * case is caught.
+       */
+      if (event.buttons === 0) {
+        setGhost(null)
+        cancelCallback.current?.()
+        return
+      }
       const p = svgPoint(svgRef.current, event.clientX, event.clientY)
       /* The ghost is the part centred on the pointer, snapped like a drop:
          the reducer snaps ADD_NODE, so ghost and landing agree. */

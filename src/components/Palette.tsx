@@ -79,8 +79,10 @@ export function Palette({
    *
    * Deliberately NO setPointerCapture here: capture retargets the release to
    * the button, which makes the browser fire the button's own click after a
-   * real drag and place a second part. The window's blur handler cancels a
-   * drag the pointer abandoned, which is the case capture was for.
+   * real drag and place a second part. A drag abandoned by focus loss is
+   * cancelled by the window's blur handler; a release outside the window
+   * without focus loss is caught by the board, which cancels any move that
+   * reports no button held.
    */
   function beginDrag(event: React.PointerEvent<HTMLButtonElement>, start: () => void) {
     if (event.button !== 0) return

@@ -37,11 +37,12 @@ function stubScreenCtm() {
   svg.getScreenCTM = () => ({ inverse: () => ({}) }) as DOMMatrix
 }
 
-async function fire(type: string) {
+async function fire(type: string, init: { buttons?: number } = {}) {
   /* Window events are outside React's event system, so the state updates they
-     cause need act() to flush before an assertion can see them. */
+     cause need act() to flush before an assertion can see them. A dragging
+     pointer holds a button; tests that mean otherwise pass buttons: 0. */
   await act(async () => {
-    window.dispatchEvent(new MouseEvent(type, { clientX: 10, clientY: 10 }))
+    window.dispatchEvent(new MouseEvent(type, { clientX: 10, clientY: 10, buttons: 1, ...init }))
   })
 }
 
@@ -179,6 +180,37 @@ describe('Board drag-to-place', () => {
     expect(screen.getByTestId('drop-ghost')).toBeInTheDocument()
 
     await fire('blur')
+
+    expect(onCancelDrag).toHaveBeenCalledTimes(1)
+    expect(onDropPart).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('drop-ghost')).not.toBeInTheDocument()
+  })
+
+  it('a pointer move with no button held cancels a stranded drag', async () => {
+    const onDropPart = vi.fn()
+    const onCancelDrag = vi.fn()
+    const { rerender } = render(
+      <Board
+        state={idle}
+        dispatch={vi.fn()}
+        level={l3}
+        highlight={new Set()}
+        dragPart={gate}
+        onDropPart={onDropPart}
+        onCancelDrag={onCancelDrag}
+      />,
+    )
+    stubScreenCtm()
+
+    /* The pointer was released outside the window: the mouseup went to
+       another app, no blur fired, and the drag is stranded. The next move
+       reports no buttons held — that is the tell. */
+    /* The parent clears dragPart on cancel; mirror that rerender. */
+    await fire('pointermove', { buttons: 0 })
+    rerender(
+      <Board state={idle} dispatch={vi.fn()} level={l3} highlight={new Set()} onDropPart={onDropPart} />,
+    )
+    await fire('pointerup')
 
     expect(onCancelDrag).toHaveBeenCalledTimes(1)
     expect(onDropPart).not.toHaveBeenCalled()
