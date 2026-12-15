@@ -25,28 +25,66 @@ function sourceFiles(dir: string): string[] {
   return out
 }
 
+/**
+ * The px font sizes one source line declares, in any syntax the codebase
+ * uses. A size must be a bare literal: a style object (`fontSize: 13`),
+ * a JSX attribute (`fontSize={13}`), a ternary of literals
+ * (`fontSize: dense ? 12 : 14`) or CSS (`font-size: 13px`). Unit-bearing
+ * values — '0.9em', clamp(52px, 11vw, 88px) — are deliberate escapes and
+ * are not collected, so they cannot false-positive.
+ */
+export function sizesOnLine(line: string): number[] {
+  const sizes: number[] = []
+
+  /* CSS: `font-size: 13px`. */
+  for (const css of line.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)) {
+    sizes.push(Number(css[1]))
+  }
+
+  /* JS: `fontSize`, as a style key or a JSX attribute. Only the value
+     expression is scanned (up to the first comma, brace or end of line),
+     so a neighbouring property's numbers never leak in. */
+  for (const js of line.matchAll(/fontSize\s*[:=]\s*/g)) {
+    const rest = line.slice(js.index + js[0].length)
+    const value = rest.split(/[},]/)[0]
+    /* A bare number: not glued to a unit or an identifier (that is 52px,
+       11vw, 0.9em — escapes), not part of a longer token or a decimal
+       that itself carries a unit. */
+    for (const bare of value.matchAll(/(?<![\w.])(\d+(?:\.\d+)?)(?![\w%.])/g)) {
+      sizes.push(Number(bare[1]))
+    }
+  }
+
+  return sizes
+}
+
 const SRC = resolve(process.cwd(), 'src')
 
-/** All literal px font sizes, whether `fontSize: 12`, `fontSize={12}` or CSS. */
-function fontSizes(source: string): { file: string; line: number; size: number }[] {
-  const hits: { file: string; line: number; size: number }[] = []
-  const lines = source.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    /* JSX attribute (`fontSize={12}`), style object (`fontSize: 12`), CSS
-       (`font-size: 12px`). A clamp() or a variable does not match — those
-       are deliberate and stay unguarded. */
-    const match = /fontSize(?:[=:]\s*'?"?\s*|\s*=\{\s*)(\d+(?:\.\d+)?)/.exec(lines[i])
-    if (match) hits.push({ file: '', line: i + 1, size: Number(match[1]) })
-  }
-  return hits
-}
+describe('the sizesOnLine reader', () => {
+  it('collects every numeric literal a fontSize line declares', () => {
+    expect(sizesOnLine('    fontSize: 13,')).toEqual([13])
+    expect(sizesOnLine('        fontSize={12}')).toEqual([12])
+    expect(sizesOnLine('  fontSize: dense ? 12 : 14,')).toEqual([12, 14])
+    expect(sizesOnLine('fontSize={bodyH >= 36 ? 20 : 15}')).toEqual([36, 20, 15])
+    expect(sizesOnLine('  font-size: 13px;')).toEqual([13])
+  })
+
+  it('leaves deliberate escapes alone', () => {
+    expect(sizesOnLine("fontSize: 'clamp(52px, 11vw, 88px)'")).toEqual([])
+    expect(sizesOnLine("fontSize: '0.9em'")).toEqual([])
+    expect(sizesOnLine('fontSize: 15, padding: 8')).toEqual([15])
+  })
+})
 
 describe('the type scale', () => {
   it('renders no text below the 12px floor, anywhere in src', () => {
     const offenders: string[] = []
     for (const file of sourceFiles(SRC)) {
-      for (const hit of fontSizes(readFileSync(file, 'utf8'))) {
-        if (hit.size < 12) offenders.push(`${file}:${hit.line} (${hit.size}px)`)
+      const lines = readFileSync(file, 'utf8').split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        for (const size of sizesOnLine(lines[i])) {
+          if (size < 12) offenders.push(`${file}:${i + 1} (${size}px)`)
+        }
       }
     }
     expect(offenders).toEqual([])

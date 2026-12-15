@@ -288,7 +288,7 @@ export function SpecTable({ rows, outputs, inputs, resolved }: SpecTableProps) {
 function headCell(dense: boolean): CSSProperties {
   return {
     textAlign: 'left',
-    padding: dense ? '6px 3px' : '6px 8px',
+    padding: dense ? '6px 2px' : '6px 8px',
     fontWeight: 600,
     color: 'var(--lab-ink-dim)',
     fontSize: dense ? 12 : 14,
@@ -299,7 +299,7 @@ function headCell(dense: boolean): CSSProperties {
 
 function bodyCell(dense: boolean): CSSProperties {
   return {
-    padding: dense ? '6px 3px' : '6px 8px',
+    padding: dense ? '6px 2px' : '6px 8px',
     whiteSpace: 'nowrap',
   }
 }
