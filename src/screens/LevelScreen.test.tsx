@@ -428,6 +428,30 @@ describe('LevelScreen', () => {
     expect(screen.getByTestId('palette-note')).toHaveTextContent(/two inputs/)
   })
 
+  it('removes a selected wire through the bin without undoing anything else', async () => {
+    const user = userEvent.setup()
+    render(<LevelScreen level={l2} />)
+
+    await buildInverter(user)
+    await screen.findByLabelText('Level solved')
+
+    /* Select the wire feeding the NOT gate. */
+    await user.click(screen.getByLabelText(/select wire from output pin A to input pin G10/))
+
+    expect(screen.getByRole('button', { name: /delete selected wire/i })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: /delete selected wire/i }))
+
+    /* The wire is gone but everything else survives: the gate, the bulb wire,
+       the floating note naming the now-unwired input — and the solved panel
+       comes down, because the solve no longer stands. */
+    expect(screen.queryAllByTestId('wire')).toHaveLength(1)
+    expect(screen.getByTestId('floating-note')).toHaveTextContent(
+      "The NOT gate's input has no wire yet, so it reads 0.",
+    )
+    expect(screen.queryByLabelText('Level solved')).not.toBeInTheDocument()
+  })
+
   it('takes the solved panel away when an edit un-solves the board', async () => {
     const user = userEvent.setup()
     render(<LevelScreen level={l1} />)

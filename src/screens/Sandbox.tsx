@@ -123,6 +123,10 @@ export function Sandbox({ onBack }: SandboxProps) {
   }
 
   function deleteSelected() {
+    if (state.selectedWire) {
+      dispatch({ type: 'DELETE_WIRE', wire: state.selectedWire })
+      return
+    }
     if (!deletable) return
     dispatch({ type: 'DELETE_NODE', id: deletable.id })
   }
@@ -253,9 +257,9 @@ export function Sandbox({ onBack }: SandboxProps) {
 
           <Bin
             ref={binRef}
-            active={!!deletable}
+            active={!!deletable || !!state.selectedWire}
             armed={overBin}
-            noun={deletable?.kind === 'chip' ? 'chip' : 'gate'}
+            noun={state.selectedWire ? 'wire' : deletable?.kind === 'chip' ? 'chip' : 'gate'}
             onDelete={deleteSelected}
           />
 

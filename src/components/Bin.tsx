@@ -5,8 +5,8 @@ type BinProps = {
   active: boolean
   /** A dragged part is over the bin: highlight it and let the drop own deletion. */
   armed: boolean
-  /** The selected part's kind, so the label says "gate" or "chip". */
-  noun?: 'gate' | 'chip'
+  /** The selected part's kind, so the label says "gate", "chip" or "wire". */
+  noun?: 'gate' | 'chip' | 'wire'
   onDelete: () => void
   /** The board screens attach this so `Board` can hit-test the drop in client space. */
   ref?: Ref<HTMLButtonElement>

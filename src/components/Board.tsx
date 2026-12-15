@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError } from '../game/board'
+import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError, sameWire } from '../game/board'
 import { clampToBoardGrid, nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
 import type { Point } from '../game/geometry'
 import { edgeScrollVelocity, findScrollContainer } from '../game/edgeScroll'
 import type { EdgeRect } from '../game/edgeScroll'
 import { gateInputCount } from '../engine/gates'
-import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, ChipMap } from '../engine/types'
+import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, Wire, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import { getLevel } from '../game/levels'
 import { chipPinNames } from '../game/chips'
@@ -728,6 +728,32 @@ export function Board({
     dispatch({ type: 'COMPLETE_WIRE', pin })
   }
 
+  /**
+   * Clicking a wire selects it for deletion — the only way to remove one
+   * without undoing the work after it. A wire in hand takes priority, though:
+   * the player is aiming at the board, and a stray hit band click must not
+   * strand the wire they are placing.
+   */
+  function handleWireClick(wire: Wire) {
+    if (state.pendingWire) {
+      dispatch({ type: 'CANCEL_WIRE' })
+      clearPointer()
+      setAnnouncement('The wire was cancelled.')
+      return
+    }
+    dispatch({ type: 'SELECT_WIRE', wire })
+    setAnnouncement(`${wireSpokenName(wire)} selected. Press Delete to remove.`)
+  }
+
+  /** The spoken name of a wire: where it comes from, and the input it feeds. */
+  function wireSpokenName(wire: Wire): string {
+    const fromNode = nodeMap.get(wire.from.node) ?? specNodeIndex.get(wire.from.node)
+    const toNode = nodeMap.get(wire.to.node) ?? specNodeIndex.get(wire.to.node)
+    const from = spokenPin(fromNode, wire.from.pin, 'out')
+    const to = spokenPin(toNode, wire.to.pin, 'in')
+    return `wire from ${from} to ${to}`
+  }
+
   /** Keyboard selection: Enter/Space on a focused part. */
   function selectNode(node: CircuitNode) {
     /* The click that follows a drag is not a selection. */
@@ -1037,6 +1063,13 @@ export function Board({
     }
 
     if (event.key === 'Delete' || event.key === 'Backspace') {
+      /* A selected wire goes first: wire and part selection are exclusive. */
+      if (state.selectedWire) {
+        event.preventDefault()
+        dispatch({ type: 'DELETE_WIRE', wire: state.selectedWire })
+        setAnnouncement('Wire removed.')
+        return
+      }
       const selectedNode = state.circuit.nodes.find(node => node.id === state.selected)
       // Switches and bulbs are level furniture: only gates and chips are deletable.
       if (!selectedNode || (selectedNode.kind !== 'gate' && selectedNode.kind !== 'chip')) return
@@ -1127,9 +1160,21 @@ export function Board({
           const fromNode = nodeMap.get(wire.from.node)
           const toNode = nodeMap.get(wire.to.node)
           if (!fromNode || !toNode) return null
-          const from = pinAt(fromNode, wire.from.pin, 'out', chips)
-          const to = pinAt(toNode, wire.to.pin, 'in', chips)
+          /*
+           * A wire is anchored to its pins, and pins belong to the part: while
+           * a part is being dragged it only exists at the pointer, so the wire
+           * must read its endpoints there too. Otherwise every wire keeps
+           * pointing at the part's old spot until the drop.
+           */
+          const atDrag = (node: CircuitNode): CircuitNode =>
+            liveDrag && liveDrag.id === node.id ? { ...node, x: liveDrag.x, y: liveDrag.y } : node
+          const from = pinAt(atDrag(fromNode), wire.from.pin, 'out', chips)
+          const to = pinAt(atDrag(toNode), wire.to.pin, 'in', chips)
           const inSpotlight = litIds.has(wire.from.node) && litIds.has(wire.to.node)
+          const selected =
+            state.selectedWire !== null &&
+            state.selectedWire !== undefined &&
+            sameWire(state.selectedWire, wire)
           return (
             <WirePath
               key={i}
@@ -1138,6 +1183,8 @@ export function Board({
               active={pulse}
               highlighted={spotlightOn && inSpotlight}
               dimmed={spotlightOn && !inSpotlight}
+              selected={selected}
+              hit={{ label: `select ${wireSpokenName(wire)}`, onSelect: () => handleWireClick(wire) }}
             />
           )
         })}

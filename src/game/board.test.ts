@@ -49,6 +49,64 @@ const richer: BoardState = {
 
 const n3: CircuitNode = { id: 'n3', kind: 'gate', gate: 'AND', x: 200, y: 48 }
 
+/* ---------- wire selection and deletion ---------- */
+
+const w2: Wire = { from: { node: 'n1', pin: 0 }, to: { node: 'n2', pin: 1 } }
+const twoWires: BoardState = {
+  circuit: { nodes: [n1, n2], wires: [w1, w2] },
+  pendingWire: null,
+  selected: null,
+  history: [],
+}
+
+describe('wire selection and deletion', () => {
+  it('selecting a wire clears the node selection, and vice versa', () => {
+    const nodeSelected = boardReducer(twoWires, { type: 'SELECT_NODE', id: 'n1' })
+    const wireSelected = boardReducer(nodeSelected, { type: 'SELECT_WIRE', wire: w1 })
+
+    expect(wireSelected.selected).toBeNull()
+    expect(wireSelected.selectedWire).toEqual(w1)
+
+    const backToNode = boardReducer(wireSelected, { type: 'SELECT_NODE', id: 'n2' })
+    expect(backToNode.selected).toBe('n2')
+    expect(backToNode.selectedWire).toBeNull()
+  })
+
+  it('deleting a wire removes only that wire and clears its selection', () => {
+    const selected = boardReducer(twoWires, { type: 'SELECT_WIRE', wire: w1 })
+    const deleted = boardReducer(selected, { type: 'DELETE_WIRE', wire: w1 })
+
+    expect(deleted.circuit.wires).toEqual([w2])
+    expect(deleted.selectedWire).toBeNull()
+    expect(deleted.circuit.nodes).toEqual([n1, n2])
+  })
+
+  it('a deleted wire comes back with undo, and undo clears the selection', () => {
+    const selected = boardReducer(twoWires, { type: 'SELECT_WIRE', wire: w1 })
+    const deleted = boardReducer(selected, { type: 'DELETE_WIRE', wire: w1 })
+    const undone = boardReducer(deleted, { type: 'UNDO' })
+
+    expect(undone.circuit.wires).toEqual([w1, w2])
+    expect(undone.selectedWire).toBeNull()
+  })
+
+  it('deleting a part also drops a wire selected on it', () => {
+    const n3: CircuitNode = { id: 'n3', kind: 'gate', gate: 'AND', x: 200, y: 48 }
+    const w3: Wire = { from: { node: 'n1', pin: 0 }, to: { node: 'n3', pin: 0 } }
+    const state: BoardState = {
+      circuit: { nodes: [n1, n2, n3], wires: [w1, w3] },
+      pendingWire: null,
+      selected: null,
+      history: [],
+    }
+    const selected = boardReducer(state, { type: 'SELECT_WIRE', wire: w1 })
+    const deleted = boardReducer(selected, { type: 'DELETE_NODE', id: 'n2' })
+
+    expect(deleted.circuit.wires).toEqual([w3])
+    expect(deleted.selectedWire).toBeNull()
+  })
+})
+
 /** A state where n1 pin 0 (output) already drives n2 pin 0 (input). */
 const wiredOnce: BoardState = {
   circuit: {
