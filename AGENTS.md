@@ -19,7 +19,8 @@ adder assembled from chips they designed themselves.
 - **Repo:** https://github.com/Adxmm20/bit-lab (public) — `Adxmm20`
 - **Origin:** BICS 1302 Introduction to Computer Organization, IIUM — group project (20%).
   The website is the artifact; a teammate writes the report and records the video.
-- **Status:** 9 levels + sandbox, 490 tests passing, glassmorphism restyle with dual themes.
+- **Status:** 9 levels + sandbox, 499 tests passing, glassmorphism restyle with dual
+  themes, teal accent, in-button gate-info tooltips, cross-faded theme switch.
 
 The rubric rewards **technical depth** and **creativity**, not screen count. That is why
 the finale is "build an adder from a part you made" rather than another gate tutorial.
@@ -175,6 +176,22 @@ interacted yet" left bulbs reading `undefined` on load. Suppress *results*, neve
 **React key warnings are code smells, not noise.** `{blocks}` rendered an unkeyed array for
 weeks, printing a warning on every render. It reconciles by position. Key by role.
 
+**A browser check that only asserts presence is a jsdom check with extra steps.** The
+gate-info tooltip shipped twice with "15/15 real-Chromium checks" while the card painted
+*behind* the board lane (z-index trapped in the palette's backdrop-filter stacking
+context; a positioned, later-in-DOM sibling paints over it) and, on touch, sat *beside*
+the gate button (a `0 0 100%` child of an unwrapped flex row). Both passed
+"card exists in the DOM". Browser rounds must assert geometry: `getBoundingClientRect`
+position vs siblings, `elementFromPoint` through the thing for paint order and
+click-through, and element height before/after. Screenshot inspection caught what the
+assertions missed.
+
+**Stacking contexts swallow z-index.** `z-index: 30` inside an element with
+`backdrop-filter` (or any filter/transform/sticky) never reaches past that ancestor.
+When an overlay must escape its panel, raise the *panel* (position + z-index on the
+ancestor that competes in the right context), not the child — and make the overlay
+`pointer-events: none` if it overhangs something interactive.
+
 ---
 
 ## 7. Domain model, briefly
@@ -239,7 +256,7 @@ logic between bars. Do not "fix" this by enlarging par without enlarging the boa
 
 ## 9. Testing notes
 
-- 490 tests in 44 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
+- 499 tests in 44 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
   covered automatically.
 - Pure logic lives in `engine/` and `game/` **specifically so it can be tested**. Keep new
   logic there rather than inside components.
