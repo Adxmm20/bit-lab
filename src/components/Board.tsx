@@ -541,6 +541,12 @@ export function Board({
     enabled: !introCamera.active,
   })
   const shownBox = zoom.box ?? fullBox
+  /*
+   * A stable local binding for the gesture effects: the object itself is
+   * rebuilt each render, the function is not, and the effects should depend
+   * on the function alone.
+   */
+  const zoomTo = zoom.zoomAt
 
   /*
    * What glows right now. The opening owns the spotlight while it plays: every
@@ -862,12 +868,12 @@ export function Board({
       const raw = event.deltaMode === 1 ? event.deltaY * LINE_MODE_SCALE : event.deltaY
       if (!Number.isFinite(raw) || raw === 0) return
       const anchor = svgPoint(svgRef.current, event.clientX, event.clientY)
-      zoom.zoomAt(anchor, Math.exp(-raw / WHEEL_DIVISOR))
+      zoomTo(anchor, Math.exp(-raw / WHEEL_DIVISOR))
     }
 
     board.addEventListener('wheel', onWheel, { passive: false })
     return () => board.removeEventListener('wheel', onWheel)
-  }, [finePointer, introCamera.active, zoom.zoomAt])
+  }, [finePointer, introCamera.active, zoomTo])
 
   /*
    * Pinch to zoom. Two pointers on the board own the gesture: the second
@@ -912,7 +918,7 @@ export function Board({
       if (!Number.isFinite(dist) || dist <= 0) return
       const [a, b] = [...pointers.values()]
       const anchor = svgPoint(svgRef.current, (a.x + b.x) / 2, (a.y + b.y) / 2)
-      zoom.zoomAt(anchor, dist / pinchDist.current)
+      zoomTo(anchor, dist / pinchDist.current)
       pinchDist.current = dist
     }
 
@@ -942,7 +948,7 @@ export function Board({
       window.removeEventListener('pointercancel', onPointerEnd)
       board.removeEventListener('touchmove', onTouchMove)
     }
-  }, [zoom.zoomAt, stopEdgeScroll, setBinOver])
+  }, [zoomTo, stopEdgeScroll, setBinOver])
 
   /** Build a lookup from node id → node for wire endpoint resolution. */
   const nodeMap = new Map<string, CircuitNode>()
