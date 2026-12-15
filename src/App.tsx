@@ -20,6 +20,15 @@ import './styles/tokens.css'
 
 const EMPTY_PROGRESS: Progress = { version: 1, levels: {} }
 
+/**
+ * How long the theme cross-fade rides the root: the CSS 200ms ease plus
+ * 50ms of headroom, because the transition effectively starts a frame or
+ * two after the class lands (React commits the data-theme flip after the
+ * handler runs), and an early removal cannot snap — running transitions
+ * survive changes to transition-* — so generous beats exact here.
+ */
+const THEME_FADE_MS = 250
+
 function hasSavedProgress(progress: Progress): boolean {
   return Object.values(progress.levels).some(entry => entry.stars > 0)
 }
@@ -62,6 +71,15 @@ function App() {
 
   function toggleTheme() {
     const next = theme === 'dark' ? 'light' : 'dark'
+    /*
+     * Flip the palette through a short cross-fade rather than an instant
+     * swap: the class lets every colour, border, fill and shadow ease over
+     * 200ms, then leaves so nothing outside a theme switch ever gets a
+     * surprise transition. Durations live together in tokens.css.
+     */
+    const root = document.documentElement
+    root.classList.add('lab-theme-fade')
+    window.setTimeout(() => root.classList.remove('lab-theme-fade'), THEME_FADE_MS)
     setTheme(next)
     if (storage) writeTheme(storage, next)
   }

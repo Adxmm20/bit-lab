@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { PROGRESS_KEY } from './game/progress'
@@ -13,6 +13,9 @@ async function buildDirectWire(user: ReturnType<typeof userEvent.setup>) {
 
 beforeEach(() => {
   window.localStorage.clear()
+  /* The root carries the theme attribute and the fade class across tests. */
+  delete document.documentElement.dataset.theme
+  document.documentElement.className = ''
 })
 
 describe('App', () => {
@@ -106,5 +109,22 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: /sandbox/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^run$/i })).not.toBeInTheDocument()
     expect(window.localStorage.getItem(PROGRESS_KEY)).toBe(saved)
+  })
+
+  it('cross-fades a theme switch instead of flipping it instantly', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: /switch to dark theme/i }))
+
+    /* The theme flips… */
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    /* …and the fade class rides the root for the length of the change. */
+    expect(document.documentElement.className).toContain('lab-theme-fade')
+
+    await waitFor(
+      () => expect(document.documentElement.className).not.toContain('lab-theme-fade'),
+      { timeout: 2000 },
+    )
   })
 })

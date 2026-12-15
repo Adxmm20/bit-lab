@@ -247,6 +247,31 @@
 }
 
 /*
+ * The theme cross-fade. Switching themes repaints every surface at once,
+ * and flipping it instantly is harsh on the eyes. For the length of the
+ * change App.tsx pins this class on the root: colours, borders, fills and
+ * shadows ease over 200ms, then the class leaves so nothing outside a
+ * theme switch ever gets a surprise transition. The !important is the
+ * point — it must override the controls' own transition lists for these
+ * 250ms. Gradient images (the rim, the radial page background) are not
+ * interpolable and still swap at once; the surfaces around them carry the
+ * softness.
+ */
+.lab-theme-fade,
+.lab-theme-fade *,
+.lab-theme-fade *::before,
+.lab-theme-fade *::after {
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    fill 200ms ease,
+    stroke 200ms ease,
+    filter 200ms ease,
+    box-shadow 200ms ease !important;
+}
+
+/*
  * The ? on a palette gate: a small badge pinned over the gate button's
  * top-right corner. It is a sibling of the button in the DOM (a button
  * cannot nest a button, and a pointerdown on a gate button begins a
@@ -459,6 +484,14 @@
   /* No shake: the red border alone reports the invalid drop. */
   .lab-shake {
     animation: none;
+  }
+
+  /* A player who asked for stillness gets the instant theme swap. */
+  .lab-theme-fade,
+  .lab-theme-fade *,
+  .lab-theme-fade *::before,
+  .lab-theme-fade *::after {
+    transition: none !important;
   }
 
   .lab-rim::before,
