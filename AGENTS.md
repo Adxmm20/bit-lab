@@ -19,8 +19,9 @@ adder assembled from chips they designed themselves.
 - **Repo:** https://github.com/Adxmm20/bit-lab (public) — `Adxmm20`
 - **Origin:** BICS 1302 Introduction to Computer Organization, IIUM — group project (20%).
   The website is the artifact; a teammate writes the report and records the video.
-- **Status:** 9 levels + sandbox, 499 tests passing, glassmorphism restyle with dual
-  themes, teal accent, in-button gate-info tooltips, cross-faded theme switch.
+- **Status:** 9 levels + sandbox, 503 tests passing, glassmorphism restyle with dual
+  themes, teal accent, in-button gate-info tooltips, cross-faded theme switch,
+  +2px type scale.
 
 The rubric rewards **technical depth** and **creativity**, not screen count. That is why
 the finale is "build an adder from a part you made" rather than another gate tutorial.
@@ -256,7 +257,7 @@ logic between bars. Do not "fix" this by enlarging par without enlarging the boa
 
 ## 9. Testing notes
 
-- 499 tests in 44 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
+- 503 tests in 45 files. `levels.test.ts` is parameterised over `LEVELS`, so a new level is
   covered automatically.
 - Pure logic lives in `engine/` and `game/` **specifically so it can be tested**. Keep new
   logic there rather than inside components.
