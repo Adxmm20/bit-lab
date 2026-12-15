@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import type React from 'react'
 import type { GateKind } from '../engine/types'
+import { gateInfo } from './gateInfo'
 
 export type ChipOption = { levelId: string; title: string }
 
@@ -49,6 +51,43 @@ const baseButton: CSSProperties = {
   touchAction: 'none',
 }
 
+/*
+ * The ? beside each gate. Sits outside the gate button — a button cannot
+ * nest in a button, and every pointerdown on a gate button starts a
+ * drag-to-place, which an explanation must never do. It stretches to the
+ * gate button's height so the pair reads as one control.
+ */
+const infoButton: CSSProperties = {
+  ...baseButton,
+  padding: '4px 0',
+  width: 34,
+  flex: 'none',
+  color: 'var(--lab-ink-dim)',
+}
+
+const infoCard: CSSProperties = {
+  margin: 0,
+  padding: '10px 12px',
+  background: 'var(--lab-surface)',
+  border: '1px solid var(--lab-line-strong)',
+  borderRadius: 6,
+  fontFamily: 'var(--lab-font-mono)',
+  fontSize: 12,
+  lineHeight: 1.5,
+  color: 'var(--lab-ink)',
+}
+
+const infoTable: CSSProperties = {
+  borderCollapse: 'collapse',
+  marginTop: 8,
+}
+
+const infoCell: CSSProperties = {
+  border: '1px solid var(--lab-line)',
+  padding: '2px 10px',
+  textAlign: 'center',
+}
+
 function buttonStyle(active: boolean): CSSProperties {
   if (!active) return baseButton
   return {
@@ -71,6 +110,10 @@ export function Palette({
   note,
 }: PaletteProps) {
   const column = orientation === 'column'
+
+  /* The gate whose explanation is open; one at a time, so the palette never
+     stacks two cards in the narrow rail. */
+  const [openInfo, setOpenInfo] = useState<GateKind | null>(null)
 
   /**
    * Only a primary-button press may start a drag — a right- or middle-click
@@ -104,21 +147,52 @@ export function Palette({
     >
       {gates.map(g => {
         const active = armed === `palette-${g}`
+        const info = gateInfo(g)
+        const infoOpen = openInfo === g
         return (
-          <button
+          <div
             key={g}
-            type="button"
-            role="button"
-            data-testid={`palette-${g}`}
-            aria-pressed={active}
-            onClick={() => onPlace(g)}
-            onPointerDown={event => beginDrag(event, () => onDragGate?.(g, event.pointerId))}
-            style={buttonStyle(active)}
+            style={{
+              display: 'flex',
+              gap: 4,
+              alignItems: 'stretch',
+              /* In the desktop rail the pair fills the column; in the touch
+                 row it hugs its content and lets the row wrap. */
+              flex: column ? 'none' : undefined,
+            }}
           >
-            {g.toUpperCase()}
-          </button>
+            <button
+              type="button"
+              role="button"
+              data-testid={`palette-${g}`}
+              aria-pressed={active}
+              onClick={() => onPlace(g)}
+              onPointerDown={event => beginDrag(event, () => onDragGate?.(g, event.pointerId))}
+              style={{ ...buttonStyle(active), flex: column ? 1 : undefined }}
+            >
+              {g.toUpperCase()}
+            </button>
+            {info ? (
+              <button
+                type="button"
+                data-testid={`palette-info-${g}`}
+                aria-label={`What the ${g} gate does`}
+                aria-expanded={infoOpen}
+                aria-controls="gate-info-card"
+                onClick={() => setOpenInfo(infoOpen ? null : g)}
+                style={{
+                  ...infoButton,
+                  ...(infoOpen ? { color: 'var(--lab-accent)' } : {}),
+                }}
+              >
+                ?
+              </button>
+            ) : null}
+          </div>
         )
       })}
+
+      {openInfo ? <GateInfoCard kind={openInfo} column={column} /> : null}
 
       {chips && chips.length > 0 ? (
         <div
@@ -179,6 +253,52 @@ export function Palette({
           {note}
         </p>
       ) : null}
+    </div>
+  )
+}
+
+/**
+ * The explanation card: one sentence in plain words, then the gate's truth
+ * table with rows computed from the engine. The output column is bold —
+ * weight, not colour alone, sets it apart from the inputs.
+ */
+function GateInfoCard({ kind, column }: { kind: GateKind; column: boolean }) {
+  const info = gateInfo(kind)
+  if (!info) return null
+  const last = info.columns.length - 1
+
+  return (
+    <div
+      id="gate-info-card"
+      data-testid="gate-info"
+      role="region"
+      aria-label={`${kind} gate explanation`}
+      style={{ ...infoCard, flex: column ? 'none' : '0 0 100%' }}
+    >
+      <strong>{kind.toUpperCase()} gate</strong>
+      <p style={{ margin: '4px 0 0' }}>{info.body}</p>
+      <table style={infoTable}>
+        <thead>
+          <tr>
+            {info.columns.map((c, i) => (
+              <th key={c} style={{ ...infoCell, fontWeight: i === last ? 700 : 400 }}>
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {info.rows.map((row, r) => (
+            <tr key={r}>
+              {row.map((bit, i) => (
+                <td key={i} style={{ ...infoCell, fontWeight: i === last ? 700 : 400 }}>
+                  {bit}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }

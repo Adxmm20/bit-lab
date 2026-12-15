@@ -81,4 +81,37 @@ describe('Palette', () => {
     expect(dragChip.mock.calls[0][0]).toBe('full-adder')
     expect(place).not.toHaveBeenCalled()
   })
+
+  it('explains a gate when its ? is pressed, without placing or dragging', () => {
+    render(<Palette gates={['AND', 'OR']} onPlace={place} onDragGate={vi.fn()} />)
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+
+    const card = screen.getByTestId('gate-info')
+    expect(card).toHaveTextContent('AND')
+    expect(card).toHaveTextContent(/every input/i)
+    /* The truth table carries the engine's rows, not decorative marks. */
+    expect(card.querySelectorAll('tbody tr')).toHaveLength(4)
+    expect(place).not.toHaveBeenCalled()
+  })
+
+  it('only one explanation is open at a time; pressing ? again closes it', () => {
+    render(<Palette gates={['AND', 'OR']} onPlace={place} />)
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+    fireEvent.click(screen.getByTestId('palette-info-OR'))
+    expect(screen.getByTestId('gate-info')).toHaveTextContent('OR')
+
+    fireEvent.click(screen.getByTestId('palette-info-OR'))
+    expect(screen.queryByTestId('gate-info')).not.toBeInTheDocument()
+  })
+
+  it('pressing ? never disturbs the gate button: a click still places', () => {
+    render(<Palette gates={['AND']} onPlace={place} />)
+
+    fireEvent.click(screen.getByTestId('palette-info-AND'))
+    fireEvent.click(screen.getByTestId('palette-AND'))
+
+    expect(place).toHaveBeenCalledWith('AND')
+  })
 })
