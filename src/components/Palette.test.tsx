@@ -49,8 +49,19 @@ describe('Palette', () => {
 
     fireEvent.pointerDown(screen.getByTestId('palette-AND'))
 
-    expect(dragGate).toHaveBeenCalledWith('AND')
+    expect(dragGate).toHaveBeenCalledTimes(1)
+    expect(dragGate.mock.calls[0][0]).toBe('AND')
     expect(place).not.toHaveBeenCalled()
+  })
+
+  it('ignores non-primary buttons: a right-click is not a drag', () => {
+    const dragGate = vi.fn()
+    render(<Palette gates={['AND']} onPlace={place} onDragGate={dragGate} />)
+
+    fireEvent.pointerDown(screen.getByTestId('palette-AND'), { button: 2 })
+    fireEvent.pointerDown(screen.getByTestId('palette-AND'), { button: 1 })
+
+    expect(dragGate).not.toHaveBeenCalled()
   })
 
   it('reports a chip drag on pointerdown', () => {
@@ -66,7 +77,8 @@ describe('Palette', () => {
 
     fireEvent.pointerDown(screen.getByTestId('palette-chip-full-adder'))
 
-    expect(dragChip).toHaveBeenCalledWith('full-adder')
+    expect(dragChip).toHaveBeenCalledTimes(1)
+    expect(dragChip.mock.calls[0][0]).toBe('full-adder')
     expect(place).not.toHaveBeenCalled()
   })
 })

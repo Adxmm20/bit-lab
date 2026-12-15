@@ -177,6 +177,7 @@ export function LevelScreen({
   const [highlight, setHighlight] = useState<Set<NodeId> | null>(null)
   const [armed, setArmed] = useState<Armed | null>(null)
   const [dragPart, setDragPart] = useState<DragPart | null>(null)
+  const [dragPointerId, setDragPointerId] = useState<number | null>(null)
   const [overBin, setOverBin] = useState(false)
   const binRef = useRef<HTMLButtonElement | null>(null)
   const solveTimer = useRef<number | null>(null)
@@ -432,6 +433,7 @@ export function LevelScreen({
     if (!dragPart) return
     placePartAt(dragPart, point)
     setDragPart(null)
+    setDragPointerId(null)
     setArmed(null)
   }
 
@@ -552,8 +554,14 @@ export function LevelScreen({
       chips={chipOptions}
       onPlace={chooseGate}
       onPlaceChip={chooseChip}
-      onDragGate={gate => setDragPart({ kind: 'gate', gate })}
-      onDragChip={levelId => setDragPart({ kind: 'chip', levelId })}
+      onDragGate={(gate, pointerId) => {
+        setDragPart({ kind: 'gate', gate })
+        setDragPointerId(pointerId ?? null)
+      }}
+      onDragChip={(levelId, pointerId) => {
+        setDragPart({ kind: 'chip', levelId })
+        setDragPointerId(pointerId ?? null)
+      }}
       orientation={desktop ? 'column' : 'row'}
       armed={armed ? (armed.kind === 'gate' ? `palette-${armed.gate}` : `palette-chip-${armed.levelId}`) : null}
       note={level.paletteNote}
@@ -607,8 +615,12 @@ export function LevelScreen({
           onPlaceAt={armed ? placeAt : undefined}
           onPlaceKey={armed ? placeArmedInSlot : undefined}
           dragPart={dragPart}
+          dragPointerId={dragPointerId}
           onDropPart={dropPart}
-          onCancelDrag={() => setDragPart(null)}
+          onCancelDrag={() => {
+            setDragPart(null)
+            setDragPointerId(null)
+          }}
           minWidth={phone ? Math.max(640, level.board.w + 80) : undefined}
           binRef={binRef}
           onDragOverBin={setOverBin}

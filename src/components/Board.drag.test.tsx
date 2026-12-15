@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import { Board, specNodes } from './Board'
 import type { BoardState, DragPart } from '../game/board'
@@ -15,8 +15,11 @@ import { l3 } from '../game/levels/03-only-when-both'
 
 vi.mock('../game/geometry', async importOriginal => {
   const actual = await importOriginal<typeof import('../game/geometry')>()
-  return { ...actual, toSvgPoint: () => ({ x: 300, y: 200 }) }
+  return { ...actual, toSvgPoint: () => ({ ...mockPoint }) }
 })
+
+/* The mocked board point, mutable so one test can aim off the bench. */
+const { mockPoint } = vi.hoisted(() => ({ mockPoint: { x: 300, y: 200 } }))
 
 const gate: DragPart = { kind: 'gate', gate: 'AND' }
 
@@ -43,6 +46,12 @@ async function fire(type: string) {
 }
 
 describe('Board drag-to-place', () => {
+  /* One test aims the mocked point off the bench; reset it for the others. */
+  beforeEach(() => {
+    mockPoint.x = 300
+    mockPoint.y = 200
+  })
+
   it('shows a grid-snapped ghost for the dragged part over the board', async () => {
     render(<Board state={idle} dispatch={vi.fn()} level={l3} highlight={new Set()} dragPart={gate} />)
     stubScreenCtm()
@@ -125,6 +134,55 @@ describe('Board drag-to-place', () => {
 
     expect(onCancelDrag).toHaveBeenCalledTimes(1)
     expect(onDropPart).not.toHaveBeenCalled()
+  })
+
+  it('a release off the bench cancels: the drag never places outside the board', async () => {
+    mockPoint.x = 4000
+    const onDropPart = vi.fn()
+    const onCancelDrag = vi.fn()
+    render(
+      <Board
+        state={idle}
+        dispatch={vi.fn()}
+        level={l3}
+        highlight={new Set()}
+        dragPart={gate}
+        onDropPart={onDropPart}
+        onCancelDrag={onCancelDrag}
+      />,
+    )
+    stubScreenCtm()
+
+    await fire('pointerup')
+
+    expect(onCancelDrag).toHaveBeenCalledTimes(1)
+    expect(onDropPart).not.toHaveBeenCalled()
+  })
+
+  it('a window blur cancels the drag instead of stranding a held part', async () => {
+    const onDropPart = vi.fn()
+    const onCancelDrag = vi.fn()
+    render(
+      <Board
+        state={idle}
+        dispatch={vi.fn()}
+        level={l3}
+        highlight={new Set()}
+        dragPart={gate}
+        onDropPart={onDropPart}
+        onCancelDrag={onCancelDrag}
+      />,
+    )
+    stubScreenCtm()
+
+    await fire('pointermove')
+    expect(screen.getByTestId('drop-ghost')).toBeInTheDocument()
+
+    await fire('blur')
+
+    expect(onCancelDrag).toHaveBeenCalledTimes(1)
+    expect(onDropPart).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('drop-ghost')).not.toBeInTheDocument()
   })
 
   it('renders no ghost when nothing is being dragged', async () => {

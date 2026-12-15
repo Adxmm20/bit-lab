@@ -90,6 +90,7 @@ export function Sandbox({ onBack }: SandboxProps) {
   const [wireMessage, setWireMessage] = useState<string | null>(null)
   const [overBin, setOverBin] = useState(false)
   const [dragPart, setDragPart] = useState<DragPart | null>(null)
+  const [dragPointerId, setDragPointerId] = useState<number | null>(null)
   const binRef = useRef<HTMLButtonElement | null>(null)
 
   /* Only gates and chips are deletable: switches and bulbs are level furniture. */
@@ -134,6 +135,7 @@ export function Sandbox({ onBack }: SandboxProps) {
       },
     })
     setDragPart(null)
+    setDragPointerId(null)
   }
 
   function toggleInput(label: string) {
@@ -161,7 +163,10 @@ export function Sandbox({ onBack }: SandboxProps) {
     <Palette
       gates={SANDBOX.palette}
       onPlace={place}
-      onDragGate={gate => setDragPart({ kind: 'gate', gate })}
+      onDragGate={(gate, pointerId) => {
+        setDragPart({ kind: 'gate', gate })
+        setDragPointerId(pointerId ?? null)
+      }}
       orientation={desktop ? 'column' : 'row'}
     />
   )
@@ -272,8 +277,12 @@ export function Sandbox({ onBack }: SandboxProps) {
               binRef={binRef}
               onDragOverBin={setOverBin}
               dragPart={dragPart}
+              dragPointerId={dragPointerId}
               onDropPart={dropPart}
-              onCancelDrag={() => setDragPart(null)}
+              onCancelDrag={() => {
+                setDragPart(null)
+                setDragPointerId(null)
+              }}
             />
           </div>
 

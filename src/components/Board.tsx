@@ -219,6 +219,8 @@ type BoardProps = {
    * and on release over the bench reports the drop point.
    */
   dragPart?: DragPart | null
+  /** The pointer that started the drag; other pointers are ignored. */
+  dragPointerId?: number | null
   /** Drag-to-place: called with the board coordinates where the part landed. */
   onDropPart?: (point: { x: number; y: number }) => void
   /** Drag-to-place: the pointer left the bench, or the drag was cancelled. */
@@ -462,6 +464,7 @@ export function Board({
   onDragOverBin,
   intro,
   dragPart,
+  dragPointerId,
   onDropPart,
   onCancelDrag,
 }: BoardProps) {
@@ -583,13 +586,26 @@ export function Board({
    */
   const dropCallback = useRef(onDropPart)
   const cancelCallback = useRef(onCancelDrag)
+  const dragPointer = useRef<number | null | undefined>(dragPointerId)
   useEffect(() => {
     dropCallback.current = onDropPart
     cancelCallback.current = onCancelDrag
-  }, [onDropPart, onCancelDrag])
+    dragPointer.current = dragPointerId
+  }, [onDropPart, onCancelDrag, dragPointerId])
 
   useEffect(() => {
     if (!dragPart) return
+
+    /*
+     * Only the pointer that pressed the palette button owns this drag: a
+     * second finger (or an unrelated mouse event) must not steer the ghost
+     * or commit the drop. Synthetic events without a pointerId pass through.
+     */
+    const owns = (event: PointerEvent) =>
+      dragPointer.current === null ||
+      dragPointer.current === undefined ||
+      event.pointerId === undefined ||
+      event.pointerId === dragPointer.current
 
     const partBox =
       dragPart.kind === 'gate'
@@ -607,6 +623,7 @@ export function Board({
       p.x >= 0 && p.y >= 0 && p.x <= level.board.w && p.y <= level.board.h
 
     const onMove = (event: PointerEvent) => {
+      if (!owns(event)) return
       const p = svgPoint(svgRef.current, event.clientX, event.clientY)
       /* The ghost is the part centred on the pointer, snapped like a drop:
          the reducer snaps ADD_NODE, so ghost and landing agree. */
@@ -628,19 +645,30 @@ export function Board({
       else cancelCallback.current?.()
     }
 
-    const onUp = (event: PointerEvent) => finish(event, false)
+    const onUp = (event: PointerEvent) => {
+      if (!owns(event)) return
+      finish(event, false)
+    }
     const onCancel = () => {
       setGhost(null)
       cancelCallback.current?.()
     }
+    /*
+     * Losing the window (alt-tab, a context menu) means the release will
+     * never arrive; cancel rather than let the next stray pointerup place a
+     * part nobody is holding.
+     */
+    const onBlur = onCancel
 
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
     window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onBlur)
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onBlur)
     }
   }, [dragPart, level.board.w, level.board.h])
 

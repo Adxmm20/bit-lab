@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import type React from 'react'
 import type { GateKind } from '../engine/types'
 
 export type ChipOption = { levelId: string; title: string }
@@ -11,11 +12,12 @@ type PaletteProps = {
   onPlaceChip?: (levelId: string) => void
   /**
    * Press-and-hold on a button begins a drag: the part follows the pointer
-   * and lands where it is released. A plain click never triggers these —
-   * `onPlace`/`onPlaceChip` keep the one-tap behaviour.
+   * and lands where it is released. Receives the pointer id so the board can
+   * tell this pointer from a second finger. A plain click never triggers
+   * these — `onPlace`/`onPlaceChip` keep the one-tap behaviour.
    */
-  onDragGate?: (g: GateKind) => void
-  onDragChip?: (levelId: string) => void
+  onDragGate?: (g: GateKind, pointerId: number | undefined) => void
+  onDragChip?: (levelId: string, pointerId: number | undefined) => void
   /** Desktop shows the palette as a left rail; touch layouts show a row. */
   orientation?: 'row' | 'column'
   /** The palette item currently armed for tap-to-place, if any. */
@@ -70,6 +72,21 @@ export function Palette({
 }: PaletteProps) {
   const column = orientation === 'column'
 
+  /**
+   * Only a primary-button press may start a drag — a right- or middle-click
+   * is a menu or a scroll, not a held part. The pointer id rides along so the
+   * board can tell this finger from a second one.
+   *
+   * Deliberately NO setPointerCapture here: capture retargets the release to
+   * the button, which makes the browser fire the button's own click after a
+   * real drag and place a second part. The window's blur handler cancels a
+   * drag the pointer abandoned, which is the case capture was for.
+   */
+  function beginDrag(event: React.PointerEvent<HTMLButtonElement>, start: () => void) {
+    if (event.button !== 0) return
+    start()
+  }
+
   return (
     <div
       data-testid="palette"
@@ -93,7 +110,7 @@ export function Palette({
             data-testid={`palette-${g}`}
             aria-pressed={active}
             onClick={() => onPlace(g)}
-            onPointerDown={() => onDragGate?.(g)}
+            onPointerDown={event => beginDrag(event, () => onDragGate?.(g, event.pointerId))}
             style={buttonStyle(active)}
           >
             {g.toUpperCase()}
@@ -133,7 +150,9 @@ export function Palette({
                 data-testid={`palette-chip-${chip.levelId}`}
                 aria-pressed={active}
                 onClick={() => onPlaceChip?.(chip.levelId)}
-                onPointerDown={() => onDragChip?.(chip.levelId)}
+                onPointerDown={event =>
+                  beginDrag(event, () => onDragChip?.(chip.levelId, event.pointerId))
+                }
                 style={buttonStyle(active)}
               >
                 {chip.title}
