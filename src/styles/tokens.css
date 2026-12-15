@@ -59,6 +59,8 @@
   --lab-part-shadow: drop-shadow(0 2px 3px rgba(60, 50, 30, 0.18));
   /* A part being dragged lifts off the bench. */
   --lab-part-lift: drop-shadow(0 8px 14px rgba(60, 50, 30, 0.28));
+  /* The phone palette sheet, lifting off the bottom of the viewport. */
+  --lab-sheet-shadow: 0 -6px 18px -12px rgba(60, 50, 30, 0.45);
 
   /* Pin halos: grey advertises a valid target, amber marks the wire in hand. */
   --lab-halo-grey: rgba(168, 160, 140, 0.32);
@@ -112,6 +114,7 @@
   /* No shadow in the dark: the lighter outline does that job instead. */
   --lab-part-shadow: none;
   --lab-part-lift: drop-shadow(0 0 6px rgba(251, 191, 36, 0.35));
+  --lab-sheet-shadow: 0 -6px 18px -12px rgba(0, 0, 0, 0.55);
 
   --lab-halo-grey: rgba(142, 146, 164, 0.28);
   --lab-halo-accent: rgba(251, 191, 36, 0.22);
@@ -151,6 +154,7 @@
 
     --lab-part-shadow: none;
     --lab-part-lift: drop-shadow(0 0 6px rgba(251, 191, 36, 0.35));
+    --lab-sheet-shadow: 0 -6px 18px -12px rgba(0, 0, 0, 0.55);
 
     --lab-halo-grey: rgba(142, 146, 164, 0.28);
     --lab-halo-accent: rgba(251, 191, 36, 0.22);
@@ -164,6 +168,14 @@
  * down into the surface, both easing in over 200ms. Active text also lifts
  * to the theme's full ink — the !important is needed because these controls
  * set their text colour inline.
+ *
+ * Two deliberate details:
+ * - Hover is gated on :not(:disabled): browsers still :hover-match disabled
+ *   controls, and a rim on a dead button would promise something it can't do.
+ * - The bleed (z-index -1) paints above the element's own translucent fill
+ *   only because every rim host also sets backdrop-filter, which creates a
+ *   stacking context. Give any future blur-less rim host a stacking context
+ *   (e.g. `isolation: isolate`) or the bleed will vanish behind its fill.
  */
 .lab-rim {
   position: relative;
@@ -192,17 +204,17 @@
   border-radius: inherit;
   opacity: 0;
   transition: opacity 200ms ease;
-  /* Behind the content, above the surface fill. */
+  /* Behind the content, above the surface fill (see the note above). */
   z-index: -1;
   pointer-events: none;
 }
 
-.lab-rim:hover::before,
+.lab-rim:not(:disabled):hover::before,
 .lab-rim:focus-visible::before,
 .lab-rim[aria-pressed='true']::before,
 .lab-rim[aria-expanded='true']::before,
 .lab-rim[data-active='true']::before,
-.lab-rim:hover::after,
+.lab-rim:not(:disabled):hover::after,
 .lab-rim:focus-visible::after,
 .lab-rim[aria-pressed='true']::after,
 .lab-rim[aria-expanded='true']::after,
@@ -210,12 +222,29 @@
   opacity: 1;
 }
 
-.lab-rim:hover,
+.lab-rim:not(:disabled):hover,
 .lab-rim:focus-visible,
 .lab-rim[aria-pressed='true'],
 .lab-rim[aria-expanded='true'],
 .lab-rim[data-active='true'] {
   color: var(--lab-ink) !important;
+}
+
+/*
+ * The corner theme toggle. Compact on mouse-precise screens; grows to the
+ * 44px touch minimum on coarse pointers (its icon button has nothing around
+ * it to inflate the target, unlike the text buttons).
+ */
+.lab-theme-toggle {
+  width: 34px;
+  height: 34px;
+}
+
+@media (pointer: coarse) {
+  .lab-theme-toggle {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 /* A part on the bench: soft shadow in the light, flat in the dark. */

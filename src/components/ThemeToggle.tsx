@@ -17,8 +17,6 @@ type ThemeToggleProps = {
 const button: CSSProperties = {
   display: 'grid',
   placeItems: 'center',
-  width: 34,
-  height: 34,
   padding: 0,
   background: 'var(--lab-glass)',
   backdropFilter: 'var(--lab-blur)',
@@ -28,6 +26,7 @@ const button: CSSProperties = {
   borderRadius: 8,
   cursor: 'pointer',
   transition: 'color 200ms ease, border-color 200ms ease',
+  /* Size comes from .lab-theme-toggle: 34px on mouse screens, 44px touch. */
 }
 
 export function ThemeToggle({ theme, onToggle }: ThemeToggleProps) {
@@ -36,7 +35,7 @@ export function ThemeToggle({ theme, onToggle }: ThemeToggleProps) {
   return (
     <button
       type="button"
-      className="lab-rim"
+      className="lab-rim lab-theme-toggle"
       data-testid="theme-toggle"
       aria-label={toDark ? 'Switch to dark theme' : 'Switch to light theme'}
       title={toDark ? 'Switch to dark theme' : 'Switch to light theme'}

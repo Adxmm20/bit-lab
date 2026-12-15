@@ -29,6 +29,25 @@ function token(block: string, name: string): string {
   return match[1]
 }
 
+/** Every `--name: value;` declaration in a block, comments stripped. */
+function declarations(block: string): Map<string, string> {
+  const stripped = block.replace(/\/\*[\s\S]*?\*\//g, '')
+  const map = new Map<string, string>()
+  for (const match of stripped.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    map.set(match[1], match[2].trim())
+  }
+  return map
+}
+
+/** The body of the `@media (prefers-color-scheme: dark)` fallback block. */
+function osFallbackBlock(): string {
+  const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8')
+  const cursor = css.indexOf('@media (prefers-color-scheme: dark)')
+  if (cursor === -1) throw new Error('tokens.css has no prefers-color-scheme fallback block')
+  const start = css.indexOf('{', cursor)
+  return css.slice(start + 1, css.indexOf('}', start))
+}
+
 function channel(value: number): number {
   const c = value / 255
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
@@ -59,4 +78,25 @@ describe('dim-ink token contrast (WCAG AA)', () => {
       }
     })
   }
+})
+
+describe('dark-theme duplication', () => {
+  it('the OS fallback block cannot drift from the chosen-dark block', () => {
+    /*
+     * The dark theme exists twice: once for a stored choice
+     * (:root[data-theme='dark']) and once for the pre-mount, follow-the-OS
+     * paint (@media ... :root:not([data-theme])). CSS cannot share rules
+     * between an attribute selector and a media query, so the two blocks are
+     * copied by hand. This guard keeps the copies identical: if one is
+     * edited, the page would flip colours the moment React mounts, and
+     * nothing else would catch it.
+     */
+    const chosen = declarations(rootBlock(1))
+    const fallback = declarations(osFallbackBlock())
+
+    expect(fallback.size).toBe(chosen.size)
+    for (const [name, value] of chosen) {
+      expect(fallback.get(name)).toBe(value)
+    }
+  })
 })

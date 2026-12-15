@@ -592,7 +592,7 @@ export function LevelScreen({
         /* The palette inside is itself the glass panel; the sheet only
            provides the sticky behaviour and the lift shadow. */
         overflowX: 'auto',
-        boxShadow: '0 -6px 18px -12px rgba(0, 0, 0, 0.55)',
+        boxShadow: 'var(--lab-sheet-shadow)',
       }}
     >
       {palette}
