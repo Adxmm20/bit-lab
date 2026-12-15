@@ -802,7 +802,16 @@ export function LevelScreen({
         flexDirection: 'column',
         gap: 'var(--lab-space-4)',
         width: '100%',
-        maxWidth: desktop ? 1280 : 960,
+        /*
+         * The board's SVG fills its lane, so the level's usable size is
+         * whatever this width leaves between the palette rail and the
+         * table column. 1600 lets a wide screen render the board at (or
+         * near) its authored 1:1 scale — at the old 1280 cap a 1920
+         * window still drew level 7 at 0.68x, parts shrunk to
+         * two-thirds. Windows under 1280 are unaffected; 1280-1600
+         * windows grow too, since they used to hit the old cap.
+         */
+        maxWidth: desktop ? 1600 : 960,
         margin: '0 auto',
         padding: phone ? 'var(--lab-space-3)' : 'var(--lab-space-5)',
         paddingBottom: phone ? PALETTE_RESERVE : 'var(--lab-space-5)',
