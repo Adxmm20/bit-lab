@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { BoardState, BoardAction } from '../game/board'
-import { NODE_W, NODE_H, chipCountsOf, nodeBox, pinPoint, wireError, sameWire } from '../game/board'
+import { NODE_W, NODE_H, GATE_W, CHIP_W, chipCountsOf, chipHeight, nodeBox, pinPoint, snapToGrid, wireError, sameWire } from '../game/board'
+import type { DragPart } from '../game/board'
 import { clampToBoardGrid, nearestFreeSlot, nearestInputPin, toSvgPoint } from '../game/geometry'
 import type { Point } from '../game/geometry'
 import { edgeScrollVelocity, findScrollContainer } from '../game/edgeScroll'
@@ -10,7 +11,7 @@ import { gateInputCount } from '../engine/gates'
 import type { Bit, Circuit, CircuitNode, NodeId, GateKind, Pin, Wire, ChipMap } from '../engine/types'
 import type { Level } from '../game/levels/types'
 import { getLevel } from '../game/levels'
-import { chipPinNames } from '../game/chips'
+import { chipPinNames, chipPins } from '../game/chips'
 import { GateShape, SwitchNode, BulbNode } from './GateShape'
 import type { IOLabelSide, PinState } from './GateShape'
 import { ChipShape } from './ChipShape'
@@ -212,6 +213,18 @@ type BoardProps = {
   onPlaceAt?: (point: { x: number; y: number }) => void
   /** Keyboard placement: Enter/Space on the board while a part is armed. */
   onPlaceKey?: () => void
+  /**
+   * Drag-to-place: the part held from the palette. While set, the board
+   * tracks the pointer, shows a grid-snapped ghost of the part's footprint,
+   * and on release over the bench reports the drop point.
+   */
+  dragPart?: DragPart | null
+  /** The pointer that started the drag; other pointers are ignored. */
+  dragPointerId?: number | null
+  /** Drag-to-place: called with the board coordinates where the part landed. */
+  onDropPart?: (point: { x: number; y: number }) => void
+  /** Drag-to-place: the pointer left the bench, or the drag was cancelled. */
+  onCancelDrag?: () => void
   /** Minimum width on phones so the fixed-grid board scrolls instead of shrinking. */
   minWidth?: number
   /** The HTML bin beside the board; a drop over it deletes instead of moving. */
@@ -450,6 +463,10 @@ export function Board({
   binRef,
   onDragOverBin,
   intro,
+  dragPart,
+  dragPointerId,
+  onDropPart,
+  onCancelDrag,
 }: BoardProps) {
   const { inputs, outputs, inputArea } = useMemo(() => {
     const io = specIO(level)
@@ -551,6 +568,154 @@ export function Board({
   const overBinRef = useRef(false)
   const [overBin, setOverBin] = useState(false)
   const binOverCallback = useRef(onDragOverBin)
+  /*
+   * Where the palette drag's ghost sits: the part's top-left, already on the
+   * grid so what the player sees is exactly where the part will land. Null
+   * whenever the pointer is off the bench.
+   */
+  const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number; label: string } | null>(
+    null,
+  )
+
+  /*
+   * Drag-to-place from the palette. The pointer may travel over any element,
+   * so the listeners live on the window, not the SVG; the board's own screen
+   * matrix is still the only honest way to map the pointer into board space.
+   * A release that cannot be mapped (board not laid out) or that lands off
+   * the bench cancels the drag — it never places at a guessed point.
+   */
+  const dropCallback = useRef(onDropPart)
+  const cancelCallback = useRef(onCancelDrag)
+  const dragPointer = useRef<number | null | undefined>(dragPointerId)
+  useEffect(() => {
+    dropCallback.current = onDropPart
+    cancelCallback.current = onCancelDrag
+    dragPointer.current = dragPointerId
+  }, [onDropPart, onCancelDrag, dragPointerId])
+
+  useEffect(() => {
+    if (!dragPart) return
+
+    /*
+     * Only the pointer that pressed the palette button owns this drag: a
+     * second finger (or an unrelated mouse event) must not steer the ghost
+     * or commit the drop. Synthetic events without a pointerId pass through.
+     */
+    const owns = (event: PointerEvent) =>
+      dragPointer.current === null ||
+      dragPointer.current === undefined ||
+      event.pointerId === undefined ||
+      event.pointerId === dragPointer.current
+
+    const partBox =
+      dragPart.kind === 'gate'
+        ? { w: GATE_W, h: gateHeight(dragPart.gate), label: dragPart.gate.toUpperCase() }
+        : (() => {
+            const pins = chipPins(dragPart.levelId)
+            return {
+              w: CHIP_W,
+              h: chipHeight({ inputs: pins.inputs.length, outputs: pins.outputs.length }),
+              label: chipTitle(dragPart.levelId).toUpperCase(),
+            }
+          })()
+
+    const inBench = (p: Point) =>
+      p.x >= 0 && p.y >= 0 && p.x <= level.board.w && p.y <= level.board.h
+
+    const onMove = (event: PointerEvent) => {
+      if (!owns(event)) return
+      /*
+       * A move with no button held cannot be a live drag: the pointer was
+       * released outside the window, where the mouseup goes to another app
+       * and no blur ever fires. Cancel now rather than let the ghost trail a
+       * free cursor and the next click commit a phantom drop. Touch and pen
+       * contact always report a held button, so only this stranded-mouse
+       * case is caught.
+       */
+      if (event.buttons === 0) {
+        setGhost(null)
+        cancelCallback.current?.()
+        return
+      }
+      const p = svgPoint(svgRef.current, event.clientX, event.clientY)
+      /* The ghost is the part centred on the pointer, snapped like a drop:
+         the reducer snaps ADD_NODE, so ghost and landing agree. */
+      setGhost(
+        p && inBench(p)
+          ? {
+              x: snapToGrid(p.x - partBox.w / 2),
+              y: snapToGrid(p.y - partBox.h / 2),
+              ...partBox,
+            }
+          : null,
+      )
+    }
+
+    const finish = (event: PointerEvent, cancelled: boolean) => {
+      setGhost(null)
+      const p = cancelled ? null : svgPoint(svgRef.current, event.clientX, event.clientY)
+      if (p && inBench(p)) dropCallback.current?.(p)
+      else cancelCallback.current?.()
+    }
+
+    const onUp = (event: PointerEvent) => {
+      if (!owns(event)) return
+      finish(event, false)
+    }
+    const onCancel = () => {
+      setGhost(null)
+      cancelCallback.current?.()
+    }
+    /*
+     * Losing the window (alt-tab, a context menu) means the release will
+     * never arrive; cancel rather than let the next stray pointerup place a
+     * part nobody is holding.
+     */
+    const onBlur = onCancel
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [dragPart, level.board.w, level.board.h])
+
+  /** The drag ghost: a dashed footprint with the part's name, never a target. */
+  const ghostShape = ghost ? (
+    <g
+      data-testid="drop-ghost"
+      aria-hidden="true"
+      style={{ pointerEvents: 'none', opacity: 0.55 }}
+    >
+      <rect
+        x={ghost.x}
+        y={ghost.y}
+        width={ghost.w}
+        height={ghost.h}
+        rx={8}
+        fill="var(--lab-surface)"
+        stroke="var(--lab-accent)"
+        strokeWidth={2}
+        strokeDasharray="6 4"
+      />
+      <text
+        x={ghost.x + ghost.w / 2}
+        y={ghost.y + ghost.h / 2}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontFamily="var(--lab-font-mono)"
+        fontWeight={700}
+        fill="var(--lab-ink)"
+      >
+        {ghost.label}
+      </text>
+    </g>
+  ) : null
 
   /* Edge scrolling: the live frame loop, the scroller it drives, and the pointer. */
   const edgeHintRef = useRef<HTMLDivElement | null>(null)
@@ -1304,6 +1469,10 @@ export function Board({
               />
             )
           })}
+
+          {/* The palette drag's ghost: last, so it floats above every part.
+              Gated on dragPart too, so a cleared drag leaves nothing behind. */}
+          {dragPart ? ghostShape : null}
       </svg>
 
       {/*

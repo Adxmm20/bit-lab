@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import type React from 'react'
 import type { GateKind } from '../engine/types'
 
 export type ChipOption = { levelId: string; title: string }
@@ -9,6 +10,14 @@ type PaletteProps = {
   chips?: ChipOption[]
   onPlace: (g: GateKind) => void
   onPlaceChip?: (levelId: string) => void
+  /**
+   * Press-and-hold on a button begins a drag: the part follows the pointer
+   * and lands where it is released. Receives the pointer id so the board can
+   * tell this pointer from a second finger. A plain click never triggers
+   * these — `onPlace`/`onPlaceChip` keep the one-tap behaviour.
+   */
+  onDragGate?: (g: GateKind, pointerId: number | undefined) => void
+  onDragChip?: (levelId: string, pointerId: number | undefined) => void
   /** Desktop shows the palette as a left rail; touch layouts show a row. */
   orientation?: 'row' | 'column'
   /** The palette item currently armed for tap-to-place, if any. */
@@ -32,6 +41,12 @@ const baseButton: CSSProperties = {
   fontFamily: 'var(--lab-font-mono)',
   fontWeight: 700,
   whiteSpace: 'nowrap',
+  /*
+   * A touch drag must not scroll the page instead of carrying the part.
+   * Chromium honours touch-action on HTML (the SVG board needs the extra
+   * touchstart guard; these buttons do not).
+   */
+  touchAction: 'none',
 }
 
 function buttonStyle(active: boolean): CSSProperties {
@@ -49,11 +64,30 @@ export function Palette({
   chips,
   onPlace,
   onPlaceChip,
+  onDragGate,
+  onDragChip,
   orientation = 'row',
   armed,
   note,
 }: PaletteProps) {
   const column = orientation === 'column'
+
+  /**
+   * Only a primary-button press may start a drag — a right- or middle-click
+   * is a menu or a scroll, not a held part. The pointer id rides along so the
+   * board can tell this finger from a second one.
+   *
+   * Deliberately NO setPointerCapture here: capture retargets the release to
+   * the button, which makes the browser fire the button's own click after a
+   * real drag and place a second part. A drag abandoned by focus loss is
+   * cancelled by the window's blur handler; a release outside the window
+   * without focus loss is caught by the board, which cancels any move that
+   * reports no button held.
+   */
+  function beginDrag(event: React.PointerEvent<HTMLButtonElement>, start: () => void) {
+    if (event.button !== 0) return
+    start()
+  }
 
   return (
     <div
@@ -78,6 +112,7 @@ export function Palette({
             data-testid={`palette-${g}`}
             aria-pressed={active}
             onClick={() => onPlace(g)}
+            onPointerDown={event => beginDrag(event, () => onDragGate?.(g, event.pointerId))}
             style={buttonStyle(active)}
           >
             {g.toUpperCase()}
@@ -117,6 +152,9 @@ export function Palette({
                 data-testid={`palette-chip-${chip.levelId}`}
                 aria-pressed={active}
                 onClick={() => onPlaceChip?.(chip.levelId)}
+                onPointerDown={event =>
+                  beginDrag(event, () => onDragChip?.(chip.levelId, event.pointerId))
+                }
                 style={buttonStyle(active)}
               >
                 {chip.title}
